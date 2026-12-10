@@ -62,6 +62,8 @@ export interface Task {
   status: StatusId
   createdAt: string
   updatedAt?: string
+  complexity?: number
+  complexityReason?: string
   polls: Record<string, Poll>
 }
 

@@ -570,6 +570,20 @@ button { cursor: pointer; }
   letter-spacing: 0.02em;
 }
 
+.card-lev {
+  font-family: Consolas, ui-monospace, monospace;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cfcfd6;
+  letter-spacing: 0.02em;
+}
+
+.card-lev.lev-low { background: rgba(61, 220, 132, 0.16); color: #7ee2a3; }
+.card-lev.lev-mid { background: rgba(224, 168, 74, 0.18); color: #ffd27a; }
+.card-lev.lev-high { background: rgba(226, 86, 86, 0.18); color: #ff9a9a; }
+
 .pending {
   font-style: normal;
   color: #ffd27a;
@@ -683,6 +697,18 @@ button { cursor: pointer; }
   font-size: 12px;
   color: #8f8f98;
 }
+
+.task-lev {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.task-lev-reason { color: #a0a0aa; }
 
 .section-label {
   margin: 18px 0 8px;

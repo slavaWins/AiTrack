@@ -142,6 +142,11 @@ function viewPolls(raw: unknown): Record<string, Poll> {
   return out
 }
 
+function viewComplexity(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined
+  return Math.min(10, Math.max(1, Math.round(raw)))
+}
+
 function viewTask(raw: Raw): Task | null {
   if (typeof raw.id !== 'string' || !raw.id || typeof raw.status !== 'string' || !raw.status) return null
   const task: Task = {
@@ -153,6 +158,11 @@ function viewTask(raw: Raw): Task | null {
     polls: viewPolls(raw.polls)
   }
   if (typeof raw.updatedAt === 'string') task.updatedAt = raw.updatedAt
+  const complexity = viewComplexity(raw.complexity)
+  if (complexity !== undefined) task.complexity = complexity
+  if (typeof raw.complexityReason === 'string' && raw.complexityReason.trim()) {
+    task.complexityReason = raw.complexityReason.trim().slice(0, 500)
+  }
   return task
 }
 

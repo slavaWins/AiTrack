@@ -29,6 +29,8 @@ try {
   const taskFile = join(dir, '.aitrack', 'tasks', 'idea', 'DEV-1.json')
   const raw = JSON.parse(await readFile(taskFile, 'utf8'))
   raw.priority = 2
+  raw.complexity = 7
+  raw.complexityReason = 'Может отвалиться БД'
   raw.polls = {
     dark_theme: { question: 'Вы хотите тёмную тему?', type: 'bool', answer: null, hint: 'для всего окна' },
     who_runs: { question: 'Запускать будете сами?', type: 'string', answer: null, options: ['Да, сам', 'Делегирую', 'Да, сам'] }
@@ -39,6 +41,8 @@ try {
   assert(reloaded?.polls.dark_theme?.question === 'Вы хотите тёмную тему?', 'опрос подхватился')
   assert(reloaded?.polls.dark_theme?.hint === 'для всего окна', 'hint виден')
   assert(reloaded?.polls.who_runs?.options?.join('|') === 'Да, сам|Делегирую', 'варианты ответов подхватились и без повторов')
+  assert(reloaded?.complexity === 7, 'сложность видна')
+  assert(reloaded?.complexityReason === 'Может отвалиться БД', 'причина сложности видна')
 
   await store.setPollAnswer('idea', 'DEV-1', 'dark_theme', true)
   await store.setPollAnswer('idea', 'DEV-1', 'who_runs', 'сам')
@@ -53,6 +57,8 @@ try {
   assert(plan.polls.dark_theme.answer === true, 'bool ответ')
   assert(plan.polls.who_runs.answer === 'сам', 'string ответ')
   assert(plan.polls.who_runs.options.length === 3, 'варианты ответов сохранены')
+  assert(plan.complexity === 7, 'сложность сохранена')
+  assert(plan.complexityReason === 'Может отвалиться БД', 'причина сложности сохранена')
   assert(plan.polls.dark_theme.hint === 'для всего окна', 'hint не стёрт')
   assert(last.state?.columns.idea.length === 0, 'из идеи ушла')
   assert(last.state?.columns.planing.length === 1, 'в планировании одна')

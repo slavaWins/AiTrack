@@ -451,6 +451,8 @@ function Card({
   const polls = Object.values(task.polls)
   const total = polls.length
   const answered = polls.filter((poll) => poll.answer != null).length
+  const lev = task.complexity
+  const levClass = lev == null ? '' : lev <= 3 ? 'lev-low' : lev <= 6 ? 'lev-mid' : 'lev-high'
   const classes = ['card', editing ? 'editing' : '', dragging ? 'dragging' : '', dropBefore ? 'drop-before' : ''].filter(Boolean).join(' ')
 
   useEffect(() => {
@@ -544,6 +546,7 @@ function Card({
       <div className="card-foot">
         <span className="card-meta">
           <span className="card-id">{task.id}</span>
+          {lev != null && <span className={`card-lev ${levClass}`}>{lev}lev</span>}
           {total > 0 && (
             <em className={answered === total ? 'pending done' : 'pending'}>{`${answered}/${questionLabel(total)}`}</em>
           )}

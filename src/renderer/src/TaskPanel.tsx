@@ -60,6 +60,8 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
 
   const polls = Object.entries(task.polls)
   const created = fullDate(task.createdAt)
+  const lev = task.complexity
+  const levClass = lev == null ? '' : lev <= 3 ? 'lev-low' : lev <= 6 ? 'lev-mid' : 'lev-high'
 
   return (
     <>
@@ -105,6 +107,12 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
             .aitrack/tasks/{task.status}/{task.id}.json
             {created ? ` · ${created}` : ''}
           </div>
+          {(lev != null || task.complexityReason) && (
+            <div className="task-lev">
+              {lev != null && <span className={`card-lev ${levClass}`}>{lev}lev</span>}
+              {task.complexityReason && <span className="task-lev-reason">{task.complexityReason}</span>}
+            </div>
+          )}
           <div className="section-label">Описание</div>
           <textarea
             className="desc"
