@@ -1,33 +1,38 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { RecentProject } from '../../../shared/types'
 import { Logo } from './icons'
 
-const BADGE_COLORS = ['#e85d4c', '#c9a227', '#3d8bfd', '#7b61ff', '#2f9e6b', '#d4537e', '#5b8def', '#e07a3d']
+const BADGE_COLORS = [
+  ['#e5534b', '#b8302a'],
+  ['#d29922', '#a87612'],
+  ['#3574f0', '#2257c4'],
+  ['#8957e5', '#6a3bc4'],
+  ['#2ea043', '#1f7a32'],
+  ['#db61a2', '#b03f80'],
+  ['#1f9cbf', '#147796'],
+  ['#e07a3d', '#b95a22']
+]
+
+const VERSION = '0.1.0'
 
 export function Welcome() {
   const [recent, setRecent] = useState<RecentProject[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [menuPath, setMenuPath] = useState<string | null>(null)
+  const [cursor, setCursor] = useState(0)
+  const searchRef = useRef<HTMLInputElement>(null)
 
   async function refresh(): Promise<void> {
     setRecent(await window.aitrack.listRecent())
   }
 
   useEffect(() => {
-    void refresh().catch((reason: unknown) => setError(messageOf(reason)))
-  }, [])
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
-        event.preventDefault()
-        void pick()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    void refresh()
+      .catch((reason: unknown) => setError(messageOf(reason)))
+      .finally(() => setLoaded(true))
   }, [])
 
   useEffect(() => {
@@ -42,6 +47,39 @@ export function Welcome() {
     if (!needle) return recent
     return recent.filter((item) => item.name.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle))
   }, [recent, query])
+
+  useEffect(() => {
+    setCursor(0)
+  }, [query])
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
+        event.preventDefault()
+        void pick()
+        return
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+        event.preventDefault()
+        searchRef.current?.focus()
+        return
+      }
+      if (menuPath || visible.length === 0) return
+      if (event.key === 'ArrowDown') {
+        event.preventDefault()
+        setCursor((value) => Math.min(value + 1, visible.length - 1))
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault()
+        setCursor((value) => Math.max(value - 1, 0))
+      } else if (event.key === 'Enter' && document.activeElement === searchRef.current) {
+        event.preventDefault()
+        const item = visible[cursor]
+        if (item) void open(item.path)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   async function pick(): Promise<void> {
     setBusy(true)
@@ -72,70 +110,114 @@ export function Welcome() {
     setRecent(await window.aitrack.forgetRecent(folder))
   }
 
+  const empty = loaded && recent.length === 0
+
   return (
     <div className="welcome">
       <aside className="welcome-side">
         <div className="welcome-brand">
-          <Logo size={36} />
-          <div>
+          <div className="welcome-logo">
+            <Logo size={26} />
+          </div>
+          <div className="welcome-brand-text">
             <strong>AiTrack</strong>
-            <span>0.1.0</span>
+            <span>{VERSION}</span>
           </div>
         </div>
-        <button className="side-item" type="button">Проекты</button>
-        <p className="side-note">
-          Добавьте проект — это папка, в которой появятся задачи. Их можно двигать от идеи к плану и в работу, а если чего-то не хватает, ИИ допишет вопросы прямо в карточку.
-        </p>
-      </aside>
-      <section className="welcome-main">
-        <div className="welcome-tools">
-          <label className="search">
-            <SearchIcon />
-            <input
-              value={query}
-              spellCheck={false}
-              placeholder="Поиск проектов"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <button className="open-btn" type="button" onClick={() => void pick()} disabled={busy}>
-            Добавить
+        <nav className="welcome-nav">
+          <button className="welcome-nav-item on" type="button">
+            <FolderIcon />
+            Проекты
           </button>
+        </nav>
+        <div className="welcome-side-foot">
+          <p>
+            Проект — это папка. Задачи лежат в ней в <code>.aitrack</code>, их читают и люди, и ИИ.
+          </p>
+          <div className="welcome-keys">
+            <span><kbd>Ctrl</kbd><kbd>O</kbd> открыть папку</span>
+            <span><kbd>Ctrl</kbd><kbd>F</kbd> поиск</span>
+          </div>
         </div>
-        {error && <div className="form-error">{error}</div>}
-        <div className="project-list">
-          {visible.length === 0 ? (
-            <div className="empty-projects">{recent.length === 0 ? 'Пока нет проектов' : 'Ничего не нашлось'}</div>
-          ) : (
-            visible.map((item) => (
-              <div className={menuPath === item.path ? 'project-row active' : 'project-row'} key={item.path}>
-                <button className="project-open" type="button" onClick={() => void open(item.path)} disabled={busy} title={item.path}>
-                  <span className="badge" style={{ background: badgeColor(item.name) }}>{initials(item.name)}</span>
-                  <span className="project-text">
-                    <span className="project-name">{item.name}</span>
-                    <span className="project-path">{item.path}</span>
-                  </span>
-                </button>
-                <div className="row-menu" onMouseDown={(event) => event.stopPropagation()}>
-                  <button
-                    className="kebab"
-                    type="button"
-                    aria-label="Действия"
-                    aria-expanded={menuPath === item.path}
-                    onClick={() => setMenuPath((current) => (current === item.path ? null : item.path))}
+      </aside>
+
+      <section className="welcome-main">
+        {empty ? (
+          <div className="welcome-hero">
+            <div className="welcome-hero-logo">
+              <Logo size={56} />
+            </div>
+            <h1>Добро пожаловать в AiTrack</h1>
+            <p>Откройте папку проекта — в ней появится доска задач.<br />ИИ будет читать задачи и дописывать вопросы прямо в карточки.</p>
+            <div className="welcome-tiles">
+              <button className="welcome-tile" type="button" onClick={() => void pick()} disabled={busy}>
+                <span className="welcome-tile-icon"><PlusIcon /></span>
+                <span>Открыть или создать папку</span>
+              </button>
+            </div>
+            {error && <div className="form-error">{error}</div>}
+          </div>
+        ) : (
+          <>
+            <div className="welcome-tools">
+              <label className="search">
+                <SearchIcon />
+                <input
+                  ref={searchRef}
+                  value={query}
+                  spellCheck={false}
+                  placeholder="Поиск проектов"
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </label>
+              <button className="ws-btn primary" type="button" onClick={() => void pick()} disabled={busy} title="Ctrl+O">
+                <FolderIcon />
+                Открыть папку
+              </button>
+            </div>
+            {error && <div className="form-error">{error}</div>}
+            <div className="project-list">
+              {loaded && visible.length === 0 ? (
+                <div className="empty-projects">Ничего не нашлось по «{query.trim()}»</div>
+              ) : (
+                visible.map((item, index) => (
+                  <div
+                    className={['project-row', menuPath === item.path ? 'active' : '', index === cursor ? 'cursor' : ''].join(' ').trim()}
+                    key={item.path}
+                    onMouseEnter={() => setCursor(index)}
                   >
-                    ···
-                  </button>
-                  {menuPath === item.path && (
-                    <div className="row-pop">
-                      <button type="button" onClick={() => void forget(item.path)}>Убрать из списка</button>
+                    <button className="project-open" type="button" onClick={() => void open(item.path)} disabled={busy} title={item.path}>
+                      <span className="badge" style={badgeStyle(item.name)}>{initials(item.name)}</span>
+                      <span className="project-text">
+                        <span className="project-name">{item.name}</span>
+                        <span className="project-path">{prettyPath(item.path)}</span>
+                      </span>
+                      <span className="project-when">{ago(item.openedAt)}</span>
+                    </button>
+                    <div className="row-menu" onMouseDown={(event) => event.stopPropagation()}>
+                      <button
+                        className="kebab"
+                        type="button"
+                        aria-label="Действия"
+                        aria-expanded={menuPath === item.path}
+                        onClick={() => setMenuPath((current) => (current === item.path ? null : item.path))}
+                      >
+                        <DotsIcon />
+                      </button>
+                      {menuPath === item.path && (
+                        <div className="row-pop">
+                          <button type="button" onClick={() => void open(item.path)}>Открыть</button>
+                          <div className="row-pop-sep" />
+                          <button type="button" className="danger" onClick={() => void forget(item.path)}>Убрать из списка</button>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </>
+        )}
       </section>
     </div>
   )
@@ -143,21 +225,77 @@ export function Welcome() {
 
 function initials(name: string): string {
   const parts = name.split(/[\s._-]+/).filter(Boolean)
-  const letters = parts.length >= 2 ? parts[0][0] + parts[1][0] : name.slice(0, 2)
-  return letters.toUpperCase()
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase()
+  const camel = name.match(/[A-ZА-Я]/g)
+  if (camel && camel.length >= 2) return (camel[0] + camel[1]).toUpperCase()
+  return name.slice(0, 2).toUpperCase()
 }
 
-function badgeColor(name: string): string {
-  let hash = 0
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
-  return BADGE_COLORS[hash % BADGE_COLORS.length]
+function badgeStyle(name: string): CSSProperties {
+  let hash = 2166136261
+  for (const char of name) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0
+  hash = (hash ^ (hash >>> 15)) >>> 0
+  hash = Math.imul(hash, 0x2c1b3c6d) >>> 0
+  hash = (hash ^ (hash >>> 12)) >>> 0
+  const [from, to] = BADGE_COLORS[hash % BADGE_COLORS.length]
+  return { background: `linear-gradient(135deg, ${from}, ${to})` }
+}
+
+function prettyPath(path: string): string {
+  return path.replace(/^([A-Za-z]):\\Users\\[^\\]+/, '~').replace(/^\/(?:home|Users)\/[^/]+/, '~')
+}
+
+function ago(iso: string): string {
+  const time = new Date(iso).getTime()
+  if (!Number.isFinite(time)) return ''
+  const diff = Date.now() - time
+  const min = Math.round(diff / 60000)
+  if (min < 1) return 'только что'
+  if (min < 60) return `${min} мин назад`
+  const hours = Math.round(min / 60)
+  if (hours < 24) return `${hours} ч назад`
+  const days = Math.round(hours / 24)
+  if (days === 1) return 'вчера'
+  if (days < 7) return `${days} дн назад`
+  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(new Date(time)).replace(/\.$/, '')
 }
 
 function SearchIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.8" />
       <path d="M16 16.5 20 20.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function FolderIcon({ size = 16 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4.2l2 2H19a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5v-10Z"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+function PlusIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function DotsIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <circle cx="12" cy="5.5" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="12" cy="18.5" r="1.6" />
     </svg>
   )
 }

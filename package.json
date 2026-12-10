@@ -3,6 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "description": "AiTrack — доска задач проекта для людей и ИИ",
+  "author": {
+    "name": "slavaWins",
+    "email": "slavaWins@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/slavaWins/AiTracker",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/slavaWins/AiTracker.git"
+  },
   "main": "./out/main/index.js",
   "type": "module",
   "scripts": {
