@@ -37,8 +37,9 @@ export function aiPrompt(projectPath: string, status: string, id: string, title:
     `Название: ${title}`,
     '',
     'Если не хватает решений — допиши вопросы в polls этой задачи.',
-    'Формат ключа: { "question": "...", "type": "bool" или "string", "answer": null }.',
+    'Формат ключа: { "question": "...", "type": "bool" или "string", "answer": null, "options": ["..."] }.',
     'bool — да/нет, string — число или свободный текст.',
+    'options — необязательные готовые варианты ответа; если ответ можно выбрать, предложи их, человек выберет один.',
     'Не меняй answer, если он уже не null, и не отвечай за человека.'
   ].join('\n')
 }

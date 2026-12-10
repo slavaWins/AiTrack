@@ -448,7 +448,9 @@ function Card({
   const skip = useRef(false)
   const dragged = useRef(false)
   const areaRef = useRef<HTMLTextAreaElement>(null)
-  const pending = Object.values(task.polls).filter((poll) => poll.answer == null).length
+  const polls = Object.values(task.polls)
+  const total = polls.length
+  const answered = polls.filter((poll) => poll.answer != null).length
   const classes = ['card', editing ? 'editing' : '', dragging ? 'dragging' : '', dropBefore ? 'drop-before' : ''].filter(Boolean).join(' ')
 
   useEffect(() => {
@@ -542,7 +544,9 @@ function Card({
       <div className="card-foot">
         <span className="card-meta">
           <span className="card-id">{task.id}</span>
-          {pending > 0 && <em className="pending">{questionLabel(pending)}</em>}
+          {total > 0 && (
+            <em className={answered === total ? 'pending done' : 'pending'}>{`${answered}/${questionLabel(total)}`}</em>
+          )}
         </span>
         <button
           className="icon-btn"

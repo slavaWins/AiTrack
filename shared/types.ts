@@ -52,6 +52,7 @@ export interface Poll {
   type: 'bool' | 'string'
   answer: boolean | string | null
   hint?: string
+  options?: string[]
 }
 
 export interface Task {

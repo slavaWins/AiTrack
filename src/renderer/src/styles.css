@@ -575,6 +575,8 @@ button { cursor: pointer; }
   color: #ffd27a;
 }
 
+.pending.done { color: #6bdc8a; }
+
 .icon-btn {
   width: 26px;
   height: 26px;
@@ -719,7 +721,7 @@ button { cursor: pointer; }
 .poll-q { font-size: 14px; line-height: 1.4; margin-bottom: 10px; }
 .poll-hint { color: #9b9ba4; font-size: 12px; margin-top: -6px; margin-bottom: 10px; }
 
-.choices { display: flex; gap: 8px; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .choice {
   border-radius: 8px;
   padding: 6px 14px;
@@ -727,6 +729,7 @@ button { cursor: pointer; }
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #eee;
 }
+.choice.on { background: #2a5a3c; border-color: transparent; }
 .choice.on-yes { background: #1e6b3a; border-color: transparent; }
 .choice.on-no { background: #7a2a34; border-color: transparent; }
 

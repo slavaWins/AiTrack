@@ -169,9 +169,12 @@ function PollEditor({
   onAnswer: (answer: boolean | string | null) => Promise<void>
 }) {
   const unanswered = poll.answer == null
+  const options = poll.options ?? []
   return (
     <div className={unanswered ? 'poll open' : 'poll'}>
-      <div className="poll-type">{poll.type === 'bool' ? 'да / нет' : 'текст или число'}</div>
+      <div className="poll-type">
+        {poll.type === 'bool' ? 'да / нет' : options.length > 0 ? 'выберите готовый ответ' : 'текст или число'}
+      </div>
       <div className="poll-q">{poll.question || pollKey}</div>
       {poll.hint && <div className="poll-hint">{poll.hint}</div>}
       {poll.type === 'bool' ? (
@@ -184,13 +187,17 @@ function PollEditor({
           </button>
         </div>
       ) : (
-        <StringAnswer value={poll.answer == null ? '' : String(poll.answer)} onCommit={(text) => onAnswer(text === '' ? null : text)} />
+        <StringAnswer
+          value={poll.answer == null ? '' : String(poll.answer)}
+          options={options}
+          onCommit={(text) => onAnswer(text === '' ? null : text)}
+        />
       )}
     </div>
   )
 }
 
-function StringAnswer({ value, onCommit }: { value: string; onCommit: (text: string) => Promise<void> }) {
+function StringAnswer({ value, options, onCommit }: { value: string; options: string[]; onCommit: (text: string) => Promise<void> }) {
   const [text, setText] = useState(value)
   const focused = useRef(false)
 
@@ -199,20 +206,41 @@ function StringAnswer({ value, onCommit }: { value: string; onCommit: (text: str
   }, [value])
 
   return (
-    <textarea
-      className="answer"
-      rows={2}
-      spellCheck={false}
-      placeholder="Ответ"
-      value={text}
-      onFocus={() => {
-        focused.current = true
-      }}
-      onBlur={() => {
-        focused.current = false
-        if (text !== value) void onCommit(text)
-      }}
-      onChange={(event) => setText(event.target.value)}
-    />
+    <>
+      {options.length > 0 && (
+        <div className="choices">
+          {options.map((option) => (
+            <button
+              key={option}
+              type="button"
+              className={text === option ? 'choice on' : 'choice'}
+              aria-pressed={text === option}
+              onClick={() => {
+                const next = text === option ? '' : option
+                setText(next)
+                void onCommit(next)
+              }}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        className="answer"
+        rows={2}
+        spellCheck={false}
+        placeholder={options.length > 0 ? 'Свой ответ' : 'Ответ'}
+        value={text}
+        onFocus={() => {
+          focused.current = true
+        }}
+        onBlur={() => {
+          focused.current = false
+          if (text !== value) void onCommit(text)
+        }}
+        onChange={(event) => setText(event.target.value)}
+      />
+    </>
   )
 }

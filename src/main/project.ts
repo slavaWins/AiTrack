@@ -107,6 +107,19 @@ function viewAnswer(type: Poll['type'], answer: unknown): boolean | string | nul
   return null
 }
 
+function viewOptions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const value = item.trim()
+    if (!value || out.includes(value)) continue
+    out.push(value.slice(0, 500))
+    if (out.length >= 12) break
+  }
+  return out
+}
+
 function viewPolls(raw: unknown): Record<string, Poll> {
   const source = Array.isArray(raw) ? pollsFromArray(raw) : raw
   if (!source || typeof source !== 'object') return {}
@@ -122,6 +135,8 @@ function viewPolls(raw: unknown): Record<string, Poll> {
       answer: viewAnswer(type, poll.answer)
     }
     if (typeof poll.hint === 'string' && poll.hint.trim()) view.hint = poll.hint
+    const options = viewOptions(poll.options)
+    if (options.length > 0) view.options = options
     out[key] = view
   }
   return out
@@ -150,7 +165,7 @@ export async function ensureProject(root: string): Promise<void> {
     for (const status of DEFAULT_STATUS_ORDER) await mkdir(join(dir, 'tasks', status), { recursive: true })
   }
   const agents = join(dir, 'AGENTS.md')
-  if (!(await exists(agents))) await writeFile(agents, AGENTS_MD, 'utf8')
+  await writeFile(agents, AGENTS_MD, 'utf8')
 }
 
 export class ProjectStore {
@@ -698,14 +713,7 @@ export class ProjectStore {
 
   private async refreshAgents(): Promise<void> {
     const agents = join(this.trackDir(), 'AGENTS.md')
-    const current = await readFile(agents, 'utf8').catch(() => '')
-    const generated = current.includes('Этот файл создан вместе с доской.')
-    const stale =
-      !current ||
-      current.includes('idea.json') ||
-      current.includes('tasks/DEV-1.json') ||
-      (generated && (!current.includes('## Типы статусов') || !current.includes('order — положение колонки')))
-    if (stale) await writeFile(agents, AGENTS_MD, 'utf8')
+    await writeFile(agents, AGENTS_MD, 'utf8')
   }
 
   private async collectTakenIds(): Promise<Set<string>> {

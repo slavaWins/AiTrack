@@ -20,7 +20,8 @@ try {
   assert(agents.includes('tasks/idea/DEV-1.json'), 'AGENTS.md про папки статусов')
   await writeFile(join(dir, '.aitrack', 'AGENTS.md'), 'CUSTOM', 'utf8')
   await store.open(dir)
-  assert((await readFile(join(dir, '.aitrack', 'AGENTS.md'), 'utf8')) === 'CUSTOM', 'свой AGENTS.md не затирается')
+  const rewritten = await readFile(join(dir, '.aitrack', 'AGENTS.md'), 'utf8')
+  assert(rewritten.includes('## Типы статусов') && !rewritten.includes('CUSTOM'), 'AGENTS.md перезаписывается при открытии')
 
   await store.createTask('idea', 'Тёмная тема')
   const created = last.state?.columns.idea[0]
@@ -30,13 +31,14 @@ try {
   raw.priority = 2
   raw.polls = {
     dark_theme: { question: 'Вы хотите тёмную тему?', type: 'bool', answer: null, hint: 'для всего окна' },
-    who_runs: { question: 'Запускать будете сами?', type: 'string', answer: null }
+    who_runs: { question: 'Запускать будете сами?', type: 'string', answer: null, options: ['Да, сам', 'Делегирую', 'Да, сам'] }
   }
   await writeFile(taskFile, JSON.stringify(raw, null, 2), 'utf8')
   await store.open(dir)
   const reloaded = last.state?.columns.idea[0]
   assert(reloaded?.polls.dark_theme?.question === 'Вы хотите тёмную тему?', 'опрос подхватился')
   assert(reloaded?.polls.dark_theme?.hint === 'для всего окна', 'hint виден')
+  assert(reloaded?.polls.who_runs?.options?.join('|') === 'Да, сам|Делегирую', 'варианты ответов подхватились и без повторов')
 
   await store.setPollAnswer('idea', 'DEV-1', 'dark_theme', true)
   await store.setPollAnswer('idea', 'DEV-1', 'who_runs', 'сам')
@@ -50,6 +52,7 @@ try {
   assert(plan.description === 'Окно как на скрине', 'описание')
   assert(plan.polls.dark_theme.answer === true, 'bool ответ')
   assert(plan.polls.who_runs.answer === 'сам', 'string ответ')
+  assert(plan.polls.who_runs.options.length === 3, 'варианты ответов сохранены')
   assert(plan.polls.dark_theme.hint === 'для всего окна', 'hint не стёрт')
   assert(last.state?.columns.idea.length === 0, 'из идеи ушла')
   assert(last.state?.columns.planing.length === 1, 'в планировании одна')
