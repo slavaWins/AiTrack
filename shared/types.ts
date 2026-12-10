@@ -2,6 +2,9 @@ import { t, type Lang } from './i18n'
 
 export const STATUS_KINDS = ['idea', 'planing', 'inwork', 'closed', 'hidden'] as const
 
+/** Максимальная длина названия задачи (символов). */
+export const TITLE_MAX = 500
+
 export type StatusKind = (typeof STATUS_KINDS)[number]
 
 export type StatusId = string

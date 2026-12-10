@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react'
+import { TITLE_MAX } from '../../../shared/types'
 import type { MovePayload, ProjectState, RecentProject, StatusId, StatusKind, Task } from '../../../shared/types'
 import { errorText } from '../../../shared/i18n'
 import { questionsLabel } from './format'
@@ -6,6 +7,7 @@ import { useT } from './i18n'
 import { Chevron, Logo, Pencil } from './icons'
 import { StatusSettings } from './StatusSettings'
 import { TaskPanel } from './TaskPanel'
+import { TitleCounter } from './TitleCounter'
 
 const COLUMN_DRAG = 'application/x-aitrack-status'
 
@@ -511,6 +513,7 @@ function Card({
       }}
     >
       {editing ? (
+        <>
         <textarea
           ref={areaRef}
           className="card-title-edit"
@@ -518,6 +521,7 @@ function Card({
           spellCheck={false}
           aria-label={t('common.title')}
           value={draft}
+          maxLength={TITLE_MAX}
           onChange={(event) => {
             setDraft(event.target.value)
             fit(event.target)
@@ -537,6 +541,8 @@ function Card({
             }
           }}
         />
+        <TitleCounter length={draft.length} className="card-counter" />
+        </>
       ) : (
         <div
           className="card-title"
@@ -619,6 +625,7 @@ function AddTask({ onCreate }: { onCreate: (title: string) => void }) {
         spellCheck={false}
         placeholder={t('common.title')}
         aria-label={t('board.taskTitle')}
+        maxLength={TITLE_MAX}
         onChange={(event) => setTitle(event.target.value)}
         onBlur={() => finish(true)}
         onKeyDown={(event) => {
@@ -631,6 +638,7 @@ function AddTask({ onCreate }: { onCreate: (title: string) => void }) {
           }
         }}
       />
+      <TitleCounter length={title.length} />
     </form>
   )
 }

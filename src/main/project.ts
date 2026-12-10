@@ -3,6 +3,7 @@ import { access, mkdir, readdir, readFile, rename, stat, unlink, writeFile } fro
 import { basename, join, resolve } from 'path'
 import { t } from '../../shared/i18n'
 import {
+  TITLE_MAX,
   DEFAULT_STATUS_ORDER,
   isKind,
   isShelved,
@@ -279,7 +280,7 @@ export class ProjectStore {
       const id = await this.allocateId()
       await atomicWrite(this.pathIn(this.placeFor(status), `${id}.json`), {
         id,
-        title: clean.slice(0, 500),
+        title: clean.slice(0, TITLE_MAX),
         description: '',
         status,
         createdAt: new Date().toISOString(),
@@ -298,7 +299,7 @@ export class ProjectStore {
       await this.patchFields(task, (raw) => {
         let changed = false
         if (typeof patch.title === 'string') {
-          const title = patch.title.trim().slice(0, 500)
+          const title = patch.title.trim().slice(0, TITLE_MAX)
           if (title && title !== raw.title) {
             raw.title = title
             changed = true

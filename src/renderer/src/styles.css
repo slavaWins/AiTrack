@@ -1423,3 +1423,16 @@ button:focus-visible {
   .tm-side { border-left: 0; border-top: 1px solid var(--tm-line); }
   .tm-head .tm-btn.primary { padding: 0 10px; }
 }
+
+.title-counter {
+  font-size: 11px;
+  line-height: 1;
+  text-align: right;
+  color: rgba(255, 255, 255, 0.38);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.title-counter.full { color: #ff8a65; }
+.card-counter { margin: -6px 0 8px; }
+.composer .title-counter { margin-top: 2px; }
+.tm-counter { margin-top: 4px; }

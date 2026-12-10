@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { TITLE_MAX } from '../../../shared/types'
 import type { Poll, StatusConfig, StatusId, Task } from '../../../shared/types'
 import { aiPrompt, fullDate } from './format'
 import { errorText } from '../../../shared/i18n'
 import { CloseIcon } from './icons'
 import { useT } from './i18n'
+import { TitleCounter } from './TitleCounter'
 
 interface TaskPanelProps {
   task: Task
@@ -134,6 +136,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
               spellCheck={false}
               aria-label={t('common.title')}
               placeholder={t('task.titlePlaceholder')}
+              maxLength={TITLE_MAX}
               onFocus={() => {
                 titleFocused.current = true
               }}
@@ -149,6 +152,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
               }}
               onChange={(event) => setTitle(event.target.value)}
             />
+            <TitleCounter length={title.length} className="tm-counter" />
 
             <section className="tm-section">
               <div className="tm-label">{t('task.description')}</div>
