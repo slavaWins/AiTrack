@@ -145,7 +145,7 @@ export function Welcome() {
         {empty ? (
           <div className="welcome-hero">
             <div className="welcome-hero-logo">
-              <Logo size={56} />
+              <Logo size={84} />
             </div>
             <h1>Добро пожаловать в AiTrack</h1>
             <p>Откройте папку проекта — в ней появится доска задач.<br />ИИ будет читать задачи и дописывать вопросы прямо в карточки.</p>

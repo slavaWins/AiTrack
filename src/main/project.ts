@@ -21,13 +21,6 @@ import { AGENTS_MD } from './agentsTemplate'
 
 type Raw = Record<string, unknown>
 
-interface StoredTask {
-  folder: string
-  fileName: string
-  raw: Raw
-  error: string | null
-}
-
 function samePath(a: string, b: string): boolean {
   const left = resolve(a)
   const right = resolve(b)
@@ -155,7 +148,8 @@ function viewTask(raw: Raw): Task | null {
     description: typeof raw.description === 'string' ? raw.description : '',
     status: raw.status,
     createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : new Date(0).toISOString(),
-    polls: viewPolls(raw.polls)
+    polls: viewPolls(raw.polls),
+    file: ''
   }
   if (typeof raw.updatedAt === 'string') task.updatedAt = raw.updatedAt
   const complexity = viewComplexity(raw.complexity)
@@ -166,16 +160,51 @@ function viewTask(raw: Raw): Task | null {
   return task
 }
 
+const TASKS = 'tasks'
+const ARCHIVE = 'archive'
+const LAYOUT_VERSION = 2
+
+type Place = typeof TASKS | typeof ARCHIVE
+
+function stemOf(fileName: string): string {
+  return fileName.replace(/\.json$/i, '')
+}
+
+function numberOf(id: string): number {
+  const match = /-(\d+)$/.exec(id)
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER
+}
+
+function byNumber(a: string, b: string): number {
+  return numberOf(a) - numberOf(b) || a.localeCompare(b, undefined, { numeric: true })
+}
+
+async function readJsonObject(file: string): Promise<Raw> {
+  const json: unknown = JSON.parse(stripBom(await readFile(file, 'utf8')))
+  if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('в корне нужен объект')
+  return json as Raw
+}
+
+async function writeTextIfChanged(file: string, text: string): Promise<void> {
+  const current = await readFile(file, 'utf8').catch(() => null)
+  if (current === text) return
+  await writeFile(file, text, 'utf8')
+}
+
 export async function ensureProject(root: string): Promise<void> {
   const dir = join(root, '.aitrack')
-  await mkdir(join(dir, 'tasks'), { recursive: true })
+  await mkdir(join(dir, TASKS), { recursive: true })
+  await mkdir(join(dir, ARCHIVE), { recursive: true })
   const settings = join(dir, 'settings.json')
-  if (!(await exists(settings))) {
-    await atomicWrite(settings, defaultSettings(basename(root)))
-    for (const status of DEFAULT_STATUS_ORDER) await mkdir(join(dir, 'tasks', status), { recursive: true })
-  }
-  const agents = join(dir, 'AGENTS.md')
-  await writeFile(agents, AGENTS_MD, 'utf8')
+  if (!(await exists(settings))) await atomicWrite(settings, defaultSettings(basename(root)))
+  await writeTextIfChanged(join(dir, 'AGENTS.md'), AGENTS_MD)
+}
+
+interface StoredTask {
+  place: Place
+  fileName: string
+  raw: Raw
+  error: string | null
 }
 
 export class ProjectStore {
@@ -183,6 +212,7 @@ export class ProjectStore {
   private stored: StoredTask[] = []
   private settings: Raw = {}
   private settingsError: string | null = null
+  private board: Record<string, string[]> = {}
   private extraErrors: Record<string, string> = {}
   private watchers: FSWatcher[] = []
   private timer: NodeJS.Timeout | null = null
@@ -215,7 +245,6 @@ export class ProjectStore {
       try {
         this.root = resolved
         await this.reloadFromDisk()
-        this.bindWatch()
         return this.view()
       } catch (error) {
         await this.closeInner({ silent: true })
@@ -224,7 +253,6 @@ export class ProjectStore {
             await ensureProject(prev)
             this.root = prev
             await this.reloadFromDisk()
-            this.bindWatch()
           } catch {
             await this.closeInner()
           }
@@ -249,21 +277,21 @@ export class ProjectStore {
       const clean = title.trim()
       if (!clean) throw new Error('Нужно название')
       const id = await this.allocateId()
-      const order = this.ordered(status).reduce((max, task) => Math.max(max, this.orderOf(task)), -1) + 1
-      await atomicWrite(this.taskPath(status, `${id}.json`), {
+      await atomicWrite(this.pathIn(this.placeFor(status), `${id}.json`), {
         id,
         title: clean.slice(0, 500),
         description: '',
         status,
-        order,
         createdAt: new Date().toISOString(),
         polls: {}
       })
+      this.board[status] = [...this.columnIds(status), id]
+      await this.writeBoard()
       await this.reloadFromDisk()
     })
   }
 
-  updateTask(status: StatusId, id: string, patch: { title?: string; description?: string }): Promise<void> {
+  updateTask(_status: StatusId, id: string, patch: { title?: string; description?: string }): Promise<void> {
     return this.run(async () => {
       this.assertOpen()
       const task = this.taskOrThrow(id)
@@ -286,7 +314,7 @@ export class ProjectStore {
     })
   }
 
-  setPollAnswer(status: StatusId, id: string, key: string, answer: boolean | string | null): Promise<void> {
+  setPollAnswer(_status: StatusId, id: string, key: string, answer: boolean | string | null): Promise<void> {
     return this.run(async () => {
       this.assertOpen()
       if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') throw new Error('Опрос не найден')
@@ -316,11 +344,13 @@ export class ProjectStore {
     })
   }
 
-  deleteTask(status: StatusId, id: string): Promise<void> {
+  deleteTask(_status: StatusId, id: string): Promise<void> {
     return this.run(async () => {
       this.assertOpen()
       const task = this.taskOrThrow(id)
       await unlink(this.locate(task))
+      for (const status of Object.keys(this.board)) this.board[status] = this.board[status].filter((item) => item !== id)
+      await this.writeBoard()
       await this.reloadFromDisk()
     })
   }
@@ -331,30 +361,25 @@ export class ProjectStore {
       if (!this.hasStatus(payload.from) || !this.hasStatus(payload.to)) throw new Error('Неизвестный статус')
       const moving = this.taskOrThrow(payload.id)
       if (moving.raw.status !== payload.from) throw new Error('Задача уже в другой колонке')
-      const target = this.ordered(payload.to).filter((task) => task.fileName !== moving.fileName)
+      if (payload.from !== payload.to) {
+        await this.patchFields(moving, (raw) => {
+          if (raw.status === payload.to) return false
+          raw.status = payload.to
+          return true
+        })
+      }
+      for (const status of Object.keys(this.board)) {
+        this.board[status] = this.board[status].filter((item) => item !== payload.id)
+      }
+      const target = this.columnIds(payload.to).filter((item) => item !== payload.id)
       let index = target.length
       if (payload.beforeId && payload.beforeId !== payload.id) {
-        const before = target.findIndex((task) => task.raw.id === payload.beforeId)
+        const before = target.indexOf(payload.beforeId)
         if (before >= 0) index = before
       }
-      target.splice(index, 0, moving)
-      for (let i = 0; i < target.length; i++) {
-        const task = target[i]
-        const fields: Raw = {}
-        if (task.raw.status !== payload.to) fields.status = payload.to
-        if (task.raw.order !== i) fields.order = i
-        if (Object.keys(fields).length === 0) continue
-        await this.patchFields(task, (raw) => {
-          let changed = false
-          for (const [key, value] of Object.entries(fields)) {
-            if (raw[key] !== value) {
-              raw[key] = value
-              changed = true
-            }
-          }
-          return changed
-        }, fields.status !== undefined)
-      }
+      target.splice(index, 0, payload.id)
+      this.board[payload.to] = target
+      await this.writeBoard()
       await this.reloadFromDisk()
     })
   }
@@ -364,8 +389,7 @@ export class ProjectStore {
       this.assertOpen()
       if (!isStatus(status) || !this.hasStatus(status)) throw new Error('Неизвестный статус')
       if (this.settingsError) throw new Error('settings.json повреждён. Исправьте файл.')
-      const fresh = await this.readSettingsFile()
-      this.settings = fresh
+      this.settings = await this.readSettingsFile()
       this.normalizeSettings()
       const current = this.statusMap()[status] as Raw
       if (patch.title !== undefined) {
@@ -379,7 +403,7 @@ export class ProjectStore {
       }
       if (patch.description !== undefined) current.description = patch.description.trim().slice(0, 500)
       await this.writeSettings()
-      this.publish()
+      await this.reloadFromDisk()
     })
   }
 
@@ -390,8 +414,7 @@ export class ProjectStore {
       if (beforeId !== null && (!isStatus(beforeId) || !this.hasStatus(beforeId))) throw new Error('Неизвестный статус')
       if (this.settingsError) throw new Error('settings.json повреждён. Исправьте файл.')
       if (beforeId === status) return
-      const fresh = await this.readSettingsFile()
-      this.settings = fresh
+      this.settings = await this.readSettingsFile()
       this.normalizeSettings()
       const ids = this.statusIds().filter((id) => id !== status)
       let index = ids.length
@@ -402,11 +425,10 @@ export class ProjectStore {
       ids.splice(index, 0, status)
       const map = this.statusMap()
       ids.forEach((id, position) => {
-        const entry = map[id] as Raw
-        entry.order = position
+        ;(map[id] as Raw).order = position
       })
       await this.writeSettings()
-      this.publish()
+      await this.reloadFromDisk()
     })
   }
 
@@ -416,8 +438,8 @@ export class ProjectStore {
       if (this.settingsError) throw new Error('settings.json повреждён. Исправьте файл.')
       const id = draft.id.trim().toLowerCase()
       if (!isStatus(id)) throw new Error('Id: латиница с маленькой буквы, дальше цифры и _')
-      const fresh = await this.readSettingsFile()
-      this.settings = fresh
+      if (id === TASKS || id === ARCHIVE) throw new Error('Это имя занято')
+      this.settings = await this.readSettingsFile()
       this.normalizeSettings()
       if (this.hasStatus(id)) throw new Error('Такой статус уже есть')
       const title = draft.title.trim().slice(0, 80)
@@ -425,7 +447,6 @@ export class ProjectStore {
       if (!isKind(draft.kind)) throw new Error('Неизвестный тип')
       const description = draft.description.trim().slice(0, 500) || kindDescription(draft.kind)
       this.statusMap()[id] = { title, kind: draft.kind, description, order: this.statusIds().length }
-      await mkdir(join(this.tasksDir(), id), { recursive: true })
       await this.writeSettings()
       await this.reloadFromDisk()
     })
@@ -438,20 +459,16 @@ export class ProjectStore {
       if (this.settingsError) throw new Error('settings.json повреждён. Исправьте файл.')
       if (this.statusIds().length <= 1) throw new Error('Последний статус удалить нельзя')
       if (this.ordered(status).length > 0) throw new Error('Сначала перенесите задачи из этого статуса')
-      const dir = join(this.tasksDir(), status)
-      const left = await readdir(dir).catch(() => [] as string[])
-      if (left.some((name) => name !== '.' && name !== '..')) throw new Error('В папке статуса ещё есть файлы')
-      const fresh = await this.readSettingsFile()
-      this.settings = fresh
+      this.settings = await this.readSettingsFile()
       this.normalizeSettings()
       const map = this.statusMap()
       delete map[status]
       this.statusIds().forEach((id, index) => {
-        const entry = map[id] as Raw
-        entry.order = index
+        ;(map[id] as Raw).order = index
       })
+      delete this.board[status]
       await this.writeSettings()
-      await rmdir(dir).catch(() => undefined)
+      await this.writeBoard()
       await this.reloadFromDisk()
     })
   }
@@ -474,16 +491,22 @@ export class ProjectStore {
     return join(this.root, '.aitrack')
   }
 
-  private tasksDir(): string {
-    return join(this.trackDir(), 'tasks')
+  private dirOf(place: Place): string {
+    return join(this.trackDir(), place)
   }
 
-  private taskPath(folder: StatusId | '', fileName: string): string {
-    return folder ? join(this.tasksDir(), folder, fileName) : join(this.tasksDir(), fileName)
+  private pathIn(place: Place, fileName: string): string {
+    return join(this.dirOf(place), fileName)
   }
 
   private locate(task: StoredTask): string {
-    return this.taskPath(task.folder, task.fileName)
+    return this.pathIn(task.place, task.fileName)
+  }
+
+  private placeFor(status: string): Place {
+    const entry = this.statusMap()[status]
+    const kind = entry && typeof entry === 'object' ? (entry as Raw).kind : undefined
+    return kind === 'closed' ? ARCHIVE : TASKS
   }
 
   private taskOrThrow(id: string): StoredTask {
@@ -501,10 +524,6 @@ export class ProjectStore {
   private nextNumberValue(): number {
     const value = this.settings.nextNumber
     return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 1
-  }
-
-  private orderOf(task: StoredTask): number {
-    return typeof task.raw.order === 'number' && Number.isFinite(task.raw.order) ? task.raw.order : 0
   }
 
   private statusOrderOf(value: unknown): number {
@@ -589,62 +608,50 @@ export class ProjectStore {
     return changed
   }
 
-  private async taskFolders(): Promise<string[]> {
-    const ids = new Set(this.statusIds())
-    const names = await readdir(this.tasksDir(), { withFileTypes: true }).catch(() => [])
-    for (const entry of names) {
-      if (entry.isDirectory() && isStatus(entry.name)) ids.add(entry.name)
+  private adoptStatus(id: string): boolean {
+    if (!isStatus(id) || this.hasStatus(id) || id === TASKS || id === ARCHIVE) return false
+    const preset = this.preset(id)
+    const kind: StatusKind = preset?.kind ?? (isKind(id) ? id : 'idea')
+    this.statusMap()[id] = {
+      title: preset?.title ?? id,
+      kind,
+      description: preset?.description ?? kindDescription(kind),
+      order: this.statusIds().length
     }
-    return [...ids]
+    return true
   }
 
-  private async adoptFolders(): Promise<boolean> {
-    let changed = false
-    const seen = new Set<string>()
-    for (const task of this.stored) {
-      if (!task.folder || !isStatus(task.folder) || seen.has(task.folder) || this.hasStatus(task.folder)) continue
-      seen.add(task.folder)
-      const preset = this.preset(task.folder)
-      const kind: StatusKind = preset?.kind ?? (isKind(task.folder) ? task.folder : 'idea')
-      this.statusMap()[task.folder] = {
-        title: preset?.title ?? task.folder,
-        kind,
-        description: preset?.description ?? kindDescription(kind),
-        order: this.statusIds().length
-      }
-      changed = true
-    }
-    return changed
-  }
-
+  /** Задачи колонки в порядке board.json; кого там нет — в конец по номеру. */
   private ordered(status: StatusId): StoredTask[] {
-    return this.stored
-      .filter((task) => !task.error && task.raw.status === status)
-      .sort((a, b) => this.orderOf(a) - this.orderOf(b) || a.fileName.localeCompare(b.fileName, undefined, { numeric: true }))
+    const tasks = this.stored.filter((task) => !task.error && task.raw.status === status)
+    const listed = this.board[status] ?? []
+    const rank = new Map(listed.map((id, index) => [id, index]))
+    return tasks.sort((a, b) => {
+      const ra = rank.get(stemOf(a.fileName))
+      const rb = rank.get(stemOf(b.fileName))
+      if (ra !== undefined && rb !== undefined) return ra - rb
+      if (ra !== undefined) return -1
+      if (rb !== undefined) return 1
+      return byNumber(stemOf(a.fileName), stemOf(b.fileName))
+    })
   }
 
-  private async listTaskFiles(): Promise<string[]> {
-    const names: string[] = []
-    const root = await readdir(this.tasksDir()).catch(() => [] as string[])
-    names.push(...root)
-    for (const status of await this.taskFolders()) {
-      const nested = await readdir(join(this.tasksDir(), status)).catch(() => [] as string[])
-      names.push(...nested)
-    }
-    return names
+  private columnIds(status: StatusId): string[] {
+    return this.ordered(status).map((task) => stemOf(task.fileName))
+  }
+
+  private async listJson(dir: string): Promise<string[]> {
+    const names = await readdir(dir).catch(() => [] as string[])
+    return names.filter((name) => name.toLowerCase().endsWith('.json'))
   }
 
   private async allocateId(): Promise<string> {
     const prefix = this.prefix()
-    const names = await this.listTaskFiles()
     const pattern = new RegExp(`^${escapeRegExp(prefix)}-(\\d+)\\.json$`, 'i')
     let max = this.nextNumberValue() - 1
-    for (const name of names) {
+    const names = [...(await this.listJson(this.dirOf(TASKS))), ...(await this.listJson(this.dirOf(ARCHIVE)))]
+    for (const name of [...names, ...this.stored.map((task) => task.fileName)]) {
       const match = pattern.exec(name)
-      if (match) max = Math.max(max, Number(match[1]))
-    }
-    for (const task of this.stored) {
-      const match = pattern.exec(task.fileName)
       if (match) max = Math.max(max, Number(match[1]))
     }
     const next = max + 1
@@ -663,6 +670,7 @@ export class ProjectStore {
     this.stored = []
     this.settings = {}
     this.settingsError = null
+    this.board = {}
     this.extraErrors = {}
     this.lastJson = ''
     if (!opts?.silent) {
@@ -672,16 +680,14 @@ export class ProjectStore {
   }
 
   private bindWatch(): void {
-    for (const watcher of this.watchers) watcher.close()
-    this.watchers = []
-    const watched = [this.trackDir(), this.tasksDir(), ...this.statusIds().map((status) => join(this.tasksDir(), status))]
-    for (const dir of watched) {
+    if (this.watchers.length > 0) return
+    for (const dir of [this.trackDir(), this.dirOf(TASKS), this.dirOf(ARCHIVE)]) {
       const watcher = watch(dir, (_event, filename) => {
         if (!this.root) return
         if (filename) {
           const name = filename.toString()
           if (name.endsWith('.tmp')) return
-          if (!name.endsWith('.json') && name !== 'settings.json') return
+          if (!name.toLowerCase().endsWith('.json')) return
         }
         this.armReload()
       })
@@ -703,42 +709,88 @@ export class ProjectStore {
   private async reloadFromDisk(): Promise<void> {
     if (!this.root) return
     this.extraErrors = {}
-    await mkdir(this.tasksDir(), { recursive: true })
+    await mkdir(this.dirOf(TASKS), { recursive: true })
+    await mkdir(this.dirOf(ARCHIVE), { recursive: true })
     await this.readSettings()
     let dirty = false
     if (!this.settingsError) dirty = this.normalizeSettings()
-    for (const status of this.statusIds()) await mkdir(join(this.tasksDir(), status), { recursive: true })
-    await this.migrateLegacy()
-    await this.shelveFlatTasks()
+    await this.readBoard()
+    if (!this.settingsError) {
+      if (await this.migrateLegacyLists()) dirty = true
+      if (await this.migrateStatusFolders()) dirty = true
+    }
     await this.readTasks()
-    if (!this.settingsError && (await this.adoptFolders())) dirty = true
-    for (const status of this.statusIds()) await mkdir(join(this.tasksDir(), status), { recursive: true })
-    await this.normalizeTasks()
-    await this.syncNextNumber()
-    if (dirty && !this.settingsError) await this.writeSettings()
+    if (!this.settingsError) {
+      await this.normalizeTasks()
+      if (dirty) await this.writeSettings()
+      await this.syncNextNumber()
+      await this.syncBoard()
+    }
     await this.refreshAgents()
+    await this.writeIndex()
     this.bindWatch()
     this.publish()
   }
 
   private async refreshAgents(): Promise<void> {
-    const agents = join(this.trackDir(), 'AGENTS.md')
-    await writeFile(agents, AGENTS_MD, 'utf8')
+    await writeTextIfChanged(join(this.trackDir(), 'AGENTS.md'), AGENTS_MD)
   }
+
+  // ---------- board.json ----------
+
+  private async readBoard(): Promise<void> {
+    this.board = {}
+    let raw: Raw
+    try {
+      raw = await readJsonObject(join(this.trackDir(), 'board.json'))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        this.extraErrors['board.json'] = 'board.json не читается — порядок карточек собран заново.'
+      }
+      return
+    }
+    const columns = raw.columns
+    if (!columns || typeof columns !== 'object' || Array.isArray(columns)) return
+    for (const [status, ids] of Object.entries(columns as Raw)) {
+      if (!isStatus(status) || !Array.isArray(ids)) continue
+      this.board[status] = ids.filter((id): id is string => typeof id === 'string')
+    }
+  }
+
+  private boardSnapshot(): Raw {
+    const columns: Raw = {}
+    for (const status of this.statusIds()) columns[status] = this.board[status] ?? []
+    return { version: LAYOUT_VERSION, columns }
+  }
+
+  private async writeBoard(): Promise<void> {
+    const file = join(this.trackDir(), 'board.json')
+    const text = JSON.stringify(this.boardSnapshot(), null, 2) + '\n'
+    const current = await readFile(file, 'utf8').catch(() => null)
+    if (current === text) return
+    await atomicWrite(file, this.boardSnapshot())
+  }
+
+  /** Приводит board.json к реальным задачам: убирает лишние id, дописывает новые. */
+  private async syncBoard(): Promise<void> {
+    const next: Record<string, string[]> = {}
+    for (const status of this.statusIds()) next[status] = this.columnIds(status)
+    this.board = next
+    await this.writeBoard()
+  }
+
+  // ---------- миграции ----------
 
   private async collectTakenIds(): Promise<Set<string>> {
     const taken = new Set<string>()
-    const names = await this.listTaskFiles()
-    for (const status of ['', ...(await this.taskFolders())]) {
-      const folder = status
-      const dir = folder ? join(this.tasksDir(), folder) : this.tasksDir()
-      const entries = await readdir(dir).catch(() => [] as string[])
-      for (const name of entries) {
-        if (!name.toLowerCase().endsWith('.json') || !names.includes(name)) continue
+    const dirs = [this.dirOf(TASKS), this.dirOf(ARCHIVE)]
+    const entries = await readdir(this.dirOf(TASKS), { withFileTypes: true }).catch(() => [])
+    for (const entry of entries) if (entry.isDirectory()) dirs.push(join(this.dirOf(TASKS), entry.name))
+    for (const dir of dirs) {
+      for (const name of await this.listJson(dir)) {
+        taken.add(stemOf(name))
         try {
-          const info = await stat(join(dir, name))
-          if (!info.isFile()) continue
-          const raw = JSON.parse(stripBom(await readFile(join(dir, name), 'utf8'))) as Raw
+          const raw = await readJsonObject(join(dir, name))
           if (typeof raw.id === 'string') taken.add(raw.id)
           if (typeof raw.legacyId === 'string') taken.add(raw.legacyId)
         } catch {
@@ -749,30 +801,32 @@ export class ProjectStore {
     return taken
   }
 
-  private async migrateLegacy(): Promise<void> {
+  /** Самый старый формат: .aitrack/idea.json со списком tasks. */
+  private async migrateLegacyLists(): Promise<boolean> {
+    let found = false
+    for (const status of DEFAULT_STATUS_ORDER) {
+      if (await exists(join(this.trackDir(), `${status}.json`))) found = true
+    }
+    if (!found) return false
     const taken = await this.collectTakenIds()
-
+    let changed = false
     for (const status of DEFAULT_STATUS_ORDER) {
       const file = join(this.trackDir(), `${status}.json`)
-      let text: string
+      let json: Raw
       try {
-        text = stripBom(await readFile(file, 'utf8'))
-      } catch {
-        continue
-      }
-      let json: unknown
-      try {
-        json = JSON.parse(text)
-      } catch {
+        json = await readJsonObject(file)
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
         this.extraErrors[`${status}.json`] = `${status}.json не читается. Файл не перезаписан.`
         continue
       }
-      if (!json || typeof json !== 'object' || Array.isArray(json) || !Array.isArray((json as Raw).tasks)) {
+      if (!Array.isArray(json.tasks)) {
         this.extraErrors[`${status}.json`] = `${status}.json без списка задач. Файл не перезаписан.`
         continue
       }
-      let order = 0
-      for (const item of (json as Raw).tasks as unknown[]) {
+      if (this.adoptStatus(status)) changed = true
+      const column = this.board[status] ?? []
+      for (const item of json.tasks as unknown[]) {
         if (!item || typeof item !== 'object' || Array.isArray(item)) continue
         const src = item as Raw
         const oldId = typeof src.id === 'string' ? src.id : ''
@@ -782,70 +836,106 @@ export class ProjectStore {
           ...src,
           id,
           status,
-          order,
           polls: Array.isArray(src.polls) ? pollsFromArray(src.polls) : src.polls && typeof src.polls === 'object' ? src.polls : {}
         }
+        delete body.order
         if (oldId && oldId !== id) body.legacyId = oldId
         if (typeof body.createdAt !== 'string') body.createdAt = new Date().toISOString()
         if (typeof body.title !== 'string') body.title = 'Без названия'
         if (typeof body.description !== 'string') body.description = ''
-        await atomicWrite(this.taskPath(status, `${id}.json`), body)
+        await atomicWrite(this.pathIn(this.placeFor(status), `${id}.json`), body)
+        column.push(id)
         if (oldId) taken.add(oldId)
         taken.add(id)
-        order += 1
       }
+      this.board[status] = column
       await unlink(file).catch(() => undefined)
     }
+    await this.writeBoard()
+    return changed
   }
 
-  private async shelveFlatTasks(): Promise<void> {
-    const names = await readdir(this.tasksDir()).catch(() => [] as string[])
-    for (const name of names) {
-      if (!name.toLowerCase().endsWith('.json')) continue
-      const from = join(this.tasksDir(), name)
-      const info = await stat(from).catch(() => null)
-      if (!info?.isFile()) continue
-      let raw: Raw
-      try {
-        const json: unknown = JSON.parse(stripBom(await readFile(from, 'utf8')))
-        if (!json || typeof json !== 'object' || Array.isArray(json)) continue
-        raw = json as Raw
-      } catch {
-        continue
+  /** Формат v1: tasks/<статус>/DEV-1.json с полем order. Переносит в tasks/ или archive/. */
+  private async migrateStatusFolders(): Promise<boolean> {
+    const entries = await readdir(this.dirOf(TASKS), { withFileTypes: true }).catch(() => [])
+    const folders = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+    if (folders.length === 0) return false
+    let changed = false
+    const moved: Array<{ id: string; status: string; order: number }> = []
+    for (const folder of folders) {
+      const dir = join(this.dirOf(TASKS), folder)
+      for (const name of await this.listJson(dir)) {
+        const from = join(dir, name)
+        let raw: Raw
+        try {
+          raw = await readJsonObject(from)
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'ошибка чтения'
+          this.extraErrors[`${folder}/${name}`] = `tasks/${folder}/${name}: ${message}. Не перенесён — исправьте файл.`
+          continue
+        }
+        let status: string
+        if (typeof raw.status === 'string' && this.hasStatus(raw.status)) status = raw.status
+        else if (this.hasStatus(folder)) status = folder
+        else if (this.adoptStatus(folder)) {
+          status = folder
+          changed = true
+        } else status = this.fallbackStatus()
+        const order = typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : numberOf(stemOf(name))
+        raw.status = status
+        delete raw.order
+        const dest = this.pathIn(this.placeFor(status), name)
+        if (await exists(dest)) {
+          const other = await readFile(dest, 'utf8').catch(() => '')
+          if (other.trim() !== JSON.stringify(raw, null, 2)) {
+            this.extraErrors[`${folder}/${name}`] = `tasks/${folder}/${name}: ${name} уже есть в новой папке. Старый файл оставлен, сравните вручную.`
+            continue
+          }
+        } else {
+          await atomicWrite(dest, raw)
+        }
+        await unlink(from)
+        moved.push({ id: stemOf(name), status, order })
       }
-      const status = isStatus(raw.status) ? raw.status : this.fallbackStatus()
-      raw.status = status
-      const dest = this.taskPath(status, name)
-      if (await exists(dest)) {
-        this.extraErrors[name] = `${name} уже есть в tasks/${status}. Файл в корне tasks не перезаписан.`
-        continue
-      }
-      await atomicWrite(dest, raw)
-      await unlink(from)
+      await rmdir(dir).catch(() => undefined)
     }
+    moved.sort((a, b) => a.order - b.order || byNumber(a.id, b.id))
+    for (const item of moved) {
+      const column = (this.board[item.status] ?? []).filter((id) => id !== item.id)
+      column.push(item.id)
+      this.board[item.status] = column
+    }
+    if (moved.length > 0) await this.writeBoard()
+    return changed
   }
+
+  // ---------- задачи ----------
 
   private async readTasks(): Promise<void> {
     const next: StoredTask[] = []
-    const folders = ['', ...(await this.taskFolders())]
-    for (const folder of folders) {
-      const dir = folder ? join(this.tasksDir(), folder) : this.tasksDir()
-      const names = await readdir(dir).catch(() => [] as string[])
-      for (const fileName of names) {
-        if (!fileName.toLowerCase().endsWith('.json') || fileName.toLowerCase().endsWith('.tmp')) continue
-        const path = join(dir, fileName)
+    for (const place of [TASKS, ARCHIVE] as const) {
+      for (const fileName of await this.listJson(this.dirOf(place))) {
+        const path = this.pathIn(place, fileName)
         const info = await stat(path).catch(() => null)
         if (!info?.isFile()) continue
         try {
-          const text = stripBom(await readFile(path, 'utf8'))
-          const json: unknown = JSON.parse(text)
-          if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('в корне нужен объект')
-          next.push({ folder, fileName, raw: json as Raw, error: null })
+          next.push({ place, fileName, raw: await readJsonObject(path), error: null })
         } catch (error) {
           const message = error instanceof Error ? error.message : 'ошибка чтения'
-          next.push({ folder, fileName, raw: { id: fileName.replace(/\.json$/i, '') }, error: `${fileName}: ${message}` })
+          next.push({ place, fileName, raw: { id: stemOf(fileName) }, error: `${fileName}: ${message}` })
         }
       }
+    }
+    // одна и та же задача в tasks/ и archive/ — показываем одну, вторую отмечаем
+    const seen = new Map<string, StoredTask>()
+    for (const task of next) {
+      const key = task.fileName.toLowerCase()
+      const prev = seen.get(key)
+      if (!prev) {
+        seen.set(key, task)
+        continue
+      }
+      task.error = `${task.fileName} лежит и в tasks/, и в archive/. Удалите лишний.`
     }
     this.stored = next
   }
@@ -854,7 +944,7 @@ export class ProjectStore {
     for (const task of this.stored) {
       if (task.error) continue
       const raw = task.raw
-      const stem = task.fileName.replace(/\.json$/i, '')
+      const stem = stemOf(task.fileName)
       let fix = false
       if (raw.id !== stem) {
         raw.id = stem
@@ -877,29 +967,29 @@ export class ProjectStore {
         raw.createdAt = new Date().toISOString()
         fix = true
       }
-      if (typeof raw.order !== 'number' || !Number.isFinite(raw.order)) {
-        const match = /-(\d+)$/.exec(stem)
-        raw.order = match ? Number(match[1]) : 0
-        fix = true
-      }
       if (Array.isArray(raw.polls)) {
         raw.polls = pollsFromArray(raw.polls)
         fix = true
       }
-      if (task.folder !== desired) fix = true
+      const place = this.placeFor(desired)
+      if (task.place !== place) fix = true
       if (!fix) continue
       try {
-        await atomicWrite(this.taskPath(desired, task.fileName), raw)
-        if (task.folder !== desired) await unlink(this.locate(task)).catch(() => undefined)
-        task.folder = desired
+        await this.writeTask(task, raw, place)
       } catch (error) {
         task.error = error instanceof Error ? error.message : 'не удалось записать'
       }
     }
   }
 
+  private async writeTask(task: StoredTask, raw: Raw, place: Place): Promise<void> {
+    await atomicWrite(this.pathIn(place, task.fileName), raw)
+    if (task.place !== place) await unlink(this.locate(task)).catch(() => undefined)
+    task.place = place
+    task.raw = raw
+  }
+
   private async syncNextNumber(): Promise<void> {
-    if (this.settingsError) return
     const prefix = this.prefix()
     const pattern = new RegExp(`^${escapeRegExp(prefix)}-(\\d+)\\.json$`, 'i')
     let max = 0
@@ -915,30 +1005,24 @@ export class ProjectStore {
   }
 
   private async patchFields(task: StoredTask, mutate: (raw: Raw) => boolean, touchUpdated = true): Promise<void> {
-    const raw = await this.readTaskFile(task)
+    const raw = await readJsonObject(this.locate(task))
     const changed = mutate(raw)
     if (!changed) return
     if (touchUpdated) raw.updatedAt = new Date().toISOString()
-    const folder = this.knownStatus(raw.status)
-    raw.status = folder
-    await atomicWrite(this.taskPath(folder, task.fileName), raw)
-    if (task.folder !== folder) await unlink(this.locate(task)).catch(() => undefined)
-    task.folder = folder
-    task.raw = raw
+    raw.status = this.knownStatus(raw.status)
+    await this.writeTask(task, raw, this.placeFor(raw.status as string))
   }
 
-  private async readTaskFile(task: StoredTask): Promise<Raw> {
-    const text = stripBom(await readFile(this.locate(task), 'utf8'))
-    const json: unknown = JSON.parse(text)
-    if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error(`${task.fileName}: в корне нужен объект`)
-    return json as Raw
-  }
+  // ---------- settings ----------
 
   private async readSettingsFile(): Promise<Raw> {
-    const text = stripBom(await readFile(join(this.trackDir(), 'settings.json'), 'utf8'))
-    const json: unknown = JSON.parse(text)
-    if (!json || typeof json !== 'object' || Array.isArray(json)) throw new Error('settings.json: в корне нужен объект')
-    return json as Raw
+    try {
+      return await readJsonObject(join(this.trackDir(), 'settings.json'))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw error
+      const message = error instanceof Error ? error.message : 'ошибка чтения'
+      throw new Error(`settings.json: ${message}`)
+    }
   }
 
   private async readSettings(): Promise<void> {
@@ -959,8 +1043,7 @@ export class ProjectStore {
         return
       }
       this.settings = { name: basename(this.root!) }
-      const message = error instanceof Error ? error.message : 'ошибка чтения'
-      this.settingsError = message.startsWith('settings.json') ? message : `settings.json: ${message}`
+      this.settingsError = error instanceof Error ? error.message : 'settings.json: ошибка чтения'
     }
   }
 
@@ -973,6 +1056,52 @@ export class ProjectStore {
     const name = this.settings.name
     if (typeof name === 'string' && name.trim()) return name.trim()
     return basename(this.root!)
+  }
+
+  // ---------- INDEX.md ----------
+
+  private async writeIndex(): Promise<void> {
+    const lines: string[] = [
+      `# ${this.projectName()} — индекс задач`,
+      '',
+      'Файл генерирует AiTrack при каждом изменении. Не редактируй его — меняй файлы задач.',
+      'Активные задачи: tasks/<id>.json. Закрытые: archive/<id>.json, здесь только их число.',
+      'Метки: `5lev` — сложность, `?2` — ждёт ответов человека, `ответы 3/3` — человек ответил на все вопросы.',
+      ''
+    ]
+    for (const status of this.statusIds()) {
+      const entry = this.statusMap()[status] as Raw
+      const title = typeof entry.title === 'string' ? entry.title : status
+      const kind = typeof entry.kind === 'string' ? entry.kind : 'idea'
+      const tasks = this.ordered(status)
+      lines.push(`## ${title} — ${status}, kind: ${kind} (${tasks.length})`)
+      if (kind === 'closed') {
+        lines.push(tasks.length > 0 ? `Лежат в archive/. Открывай по id, только если человек попросил.` : '—')
+        lines.push('')
+        continue
+      }
+      if (tasks.length === 0) lines.push('—')
+      for (const task of tasks) {
+        const view = viewTask(task.raw)
+        if (!view) continue
+        const marks: string[] = []
+        if (view.complexity != null) marks.push(`${view.complexity}lev`)
+        const polls = Object.values(view.polls)
+        const open = polls.filter((poll) => poll.answer == null || poll.answer === '').length
+        if (open > 0) marks.push(`?${open}`)
+        else if (polls.length > 0) marks.push(`ответы ${polls.length}/${polls.length}`)
+        const name = view.title.replace(/\s+/g, ' ').trim().slice(0, 140)
+        lines.push(`- ${view.id}${marks.length ? ` [${marks.join(', ')}]` : ''} ${name}`)
+      }
+      lines.push('')
+    }
+    const broken = this.stored.filter((task) => task.error)
+    if (broken.length > 0) {
+      lines.push('## Битые файлы')
+      for (const task of broken) lines.push(`- ${task.place}/${task.fileName}`)
+      lines.push('')
+    }
+    await writeTextIfChanged(join(this.trackDir(), 'INDEX.md'), lines.join('\n'))
   }
 
   private view(): ProjectState {
@@ -990,7 +1119,11 @@ export class ProjectStore {
         order: this.statusOrderOf(entry)
       }
       columns[status] = this.ordered(status)
-        .map((task) => viewTask(task.raw))
+        .map((task) => {
+          const view = viewTask(task.raw)
+          if (view) view.file = `.aitrack/${task.place}/${task.fileName}`
+          return view
+        })
         .filter((task): task is Task => task !== null)
     }
     for (const task of this.stored) {

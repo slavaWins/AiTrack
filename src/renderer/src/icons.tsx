@@ -1,11 +1,7 @@
+import iconUrl from './assets/icon.png'
+
 export function Logo({ size = 22 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 1.8 21.2 12 12 22.2 2.8 12Z" fill="#3DDC84" />
-      <path d="M12 1.8 21.2 12 12 13.2Z" fill="#8FFFC0" />
-      <path d="M12 1.8 2.8 12 12 13.2Z" fill="#14924F" />
-    </svg>
-  )
+  return <img src={iconUrl} width={size} height={size} alt="" draggable={false} style={{ display: 'block', objectFit: 'contain' }} />
 }
 
 export function Pencil() {

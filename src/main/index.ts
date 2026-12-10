@@ -1,3 +1,4 @@
+import { existsSync } from 'fs'
 import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, screen, shell } from 'electron'
 import { join } from 'path'
 import { IPC } from '../../shared/ipc'
@@ -55,6 +56,11 @@ function showWelcome(): void {
   win.center()
 }
 
+function appIcon(): string | undefined {
+  const file = app.isPackaged ? join(process.resourcesPath, 'icon.png') : join(app.getAppPath(), 'build', 'icon.png')
+  return existsSync(file) ? file : undefined
+}
+
 function createWindow(): void {
   win = new BrowserWindow({
     width: 1040,
@@ -69,6 +75,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     show: false,
     title: 'AiTrack',
+    icon: appIcon(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,

@@ -89,7 +89,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
   const lev = task.complexity
   const levTone = lev == null ? '' : lev <= 3 ? 'low' : lev <= 6 ? 'mid' : 'high'
   const current = statuses[task.status]
-  const filePath = `.aitrack/tasks/${task.status}/${task.id}.json`
+  const filePath = task.file || `.aitrack/tasks/${task.id}.json`
 
   return (
     <div className="tm-scrim" onMouseDown={() => void close()}>
@@ -109,7 +109,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
             title="Скопировать промпт с путём к файлу задачи"
             onClick={() => void run(async () => {
               await flush()
-              await onCopy(aiPrompt(projectPath, task.status, task.id, title.trim() || task.title))
+              await onCopy(aiPrompt(projectPath, filePath, task.id, current ? `${current.title} (${task.status}, kind: ${current.kind})` : task.status, title.trim() || task.title))
               setCopied('ai')
             })}
           >

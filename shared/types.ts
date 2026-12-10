@@ -65,6 +65,8 @@ export interface Task {
   complexity?: number
   complexityReason?: string
   polls: Record<string, Poll>
+  /** Путь от корня проекта: .aitrack/tasks/DEV-1.json или .aitrack/archive/DEV-1.json */
+  file: string
 }
 
 export interface ProjectState {

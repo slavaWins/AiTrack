@@ -233,7 +233,7 @@ function AddStatus({ onAdd }: { onAdd: (draft: { id: string; title: string; kind
       }}
     >
       <div className="status-add-row">
-        <input aria-label="Id папки" placeholder="id папки, например review" value={id} spellCheck={false} onChange={(event) => setId(event.target.value)} />
+        <input aria-label="Id статуса" placeholder="id статуса латиницей, например review" value={id} spellCheck={false} onChange={(event) => setId(event.target.value)} />
         <input aria-label="Название нового статуса" placeholder="Название" value={title} spellCheck={false} onChange={(event) => setTitle(event.target.value)} />
         <select aria-label="Тип нового статуса" value={kind} onChange={(event) => setKind(event.target.value as StatusKind)}>
           {STATUS_KINDS.map((item) => (

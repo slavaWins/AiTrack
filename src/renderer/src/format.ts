@@ -26,23 +26,20 @@ export function questionLabel(count: number): string {
   return `${count} ${word}`
 }
 
-export function aiPrompt(projectPath: string, status: string, id: string, title: string): string {
+export function aiPrompt(projectPath: string, file: string, id: string, statusTitle: string, title: string): string {
   const sep = projectPath.includes('\\') ? '\\' : '/'
-  const file = `${projectPath}${sep}.aitrack${sep}tasks${sep}${status}${sep}${id}.json`
+  const join = (rel: string) => `${projectPath}${sep}${rel.split('/').join(sep)}`
   return [
     'Проработай задачу AiTrack.',
-    `Файл: ${file}`,
+    `Файл задачи: ${join(file)}`,
+    `Правила доски: ${join('.aitrack/AGENTS.md')}`,
     `id: ${id}`,
-    `Статус: ${status}`,
+    `Статус: ${statusTitle}`,
     `Название: ${title}`,
     '',
-    'Оцени сложность задачи и впиши в поле complexity целое число от 1 до 10.',
-    'Рядом впиши complexityReason — коротко, почему столько: риск, объём кода или токенов.',
-    '8 — придётся переписать значительную часть приложения, 10 — почти всё. Учитывай и объём изменений, и риск сломать.',
-    'Если не хватает решений — допиши вопросы в polls этой задачи.',
-    'Формат ключа: { "question": "...", "type": "bool" или "string", "answer": null, "options": ["..."] }.',
-    'bool — да/нет, string — число или свободный текст.',
-    'options — необязательные готовые варианты ответа; если ответ можно выбрать, предложи их, человек выберет один.',
-    'Не меняй answer, если он уже не null, и не отвечай за человека.'
+    'Сначала прочитай AGENTS.md — там описано, что можно делать в этом статусе.',
+    'Если задачу ещё не оценивали — впиши complexity (целое 1–10) и complexityReason, одной фразой почему.',
+    'Если не хватает решений — допиши вопросы в polls этого файла, не отвечай за человека.',
+    'Не меняй answer, если он уже не null.'
   ].join('\n')
 }
