@@ -1,0 +1,20 @@
+export const IPC = {
+  state: 'aitrack:state',
+  current: 'aitrack:current',
+  pick: 'aitrack:pick',
+  open: 'aitrack:open',
+  close: 'aitrack:close',
+  recent: 'aitrack:recent',
+  forget: 'aitrack:forget',
+  create: 'aitrack:create',
+  update: 'aitrack:update',
+  poll: 'aitrack:poll',
+  delete: 'aitrack:delete',
+  move: 'aitrack:move',
+  updateStatus: 'aitrack:update-status',
+  moveStatus: 'aitrack:move-status',
+  addStatus: 'aitrack:add-status',
+  deleteStatus: 'aitrack:delete-status',
+  reveal: 'aitrack:reveal',
+  copy: 'aitrack:copy'
+} as const
