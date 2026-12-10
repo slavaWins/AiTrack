@@ -27,7 +27,6 @@ export function Welcome() {
   const [cursor, setCursor] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
   const t = useT()
-  const { lang, setLang } = useLang()
 
   async function refresh(): Promise<void> {
     setRecent(await window.aitrack.listRecent())
@@ -142,21 +141,7 @@ export function Welcome() {
             <span><kbd>Ctrl</kbd><kbd>O</kbd> {t('welcome.keyOpen')}</span>
             <span><kbd>Ctrl</kbd><kbd>F</kbd> {t('welcome.keySearch')}</span>
           </div>
-          <div className="welcome-lang" role="radiogroup" aria-label={t('welcome.language')}>
-            <GlobeIcon />
-            {LANGS.map((item) => (
-              <button
-                key={item}
-                type="button"
-                role="radio"
-                aria-checked={lang === item}
-                className={lang === item ? 'on' : ''}
-                onClick={() => setLang(item)}
-              >
-                {LANG_NAMES[item]}
-              </button>
-            ))}
-          </div>
+          <LangMenu />
         </div>
       </aside>
 
@@ -329,5 +314,65 @@ function GlobeIcon() {
       <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.6" />
       <path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5S9.6 5.8 12 3.5Z" stroke="currentColor" strokeWidth="1.6" />
     </svg>
+  )
+}
+
+function LangMenu() {
+  const t = useT()
+  const { lang, setLang } = useLang()
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <div className="welcome-lang" ref={rootRef}>
+      <button
+        type="button"
+        className="welcome-lang-toggle"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={t('welcome.language')}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <GlobeIcon />
+        <span>{LANG_NAMES[lang]}</span>
+        <svg className="welcome-lang-caret" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M2 6.5 5 3.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <ul className="welcome-lang-menu" role="listbox" aria-label={t('welcome.language')}>
+          {LANGS.map((item) => (
+            <li
+              key={item}
+              role="option"
+              aria-selected={lang === item}
+              className={lang === item ? 'on' : ''}
+              onClick={() => {
+                setLang(item)
+                setOpen(false)
+              }}
+            >
+              {LANG_NAMES[item]}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
