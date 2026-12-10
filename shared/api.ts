@@ -1,3 +1,4 @@
+import type { Lang } from './i18n'
 import type { MovePayload, RecentProject, StateEvent, StatusDraft, StatusId, StatusPatch } from './types'
 
 export interface AiTrackApi {
@@ -18,5 +19,7 @@ export interface AiTrackApi {
   deleteStatus(status: StatusId): Promise<void>
   reveal(): Promise<void>
   copyText(text: string): Promise<void>
+  getLang(): Promise<Lang>
+  setLang(lang: Lang): Promise<Lang>
   onState(cb: (event: StateEvent) => void): () => void
 }

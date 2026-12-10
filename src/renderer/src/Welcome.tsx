@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { RecentProject } from '../../../shared/types'
+import { LANGS, LANG_NAMES, errorText, locale } from '../../../shared/i18n'
 import { Logo } from './icons'
+import { useLang, useT } from './i18n'
 
 const BADGE_COLORS = [
   ['#e5534b', '#b8302a'],
@@ -24,6 +26,8 @@ export function Welcome() {
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const [cursor, setCursor] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
+  const t = useT()
+  const { lang, setLang } = useLang()
 
   async function refresh(): Promise<void> {
     setRecent(await window.aitrack.listRecent())
@@ -127,16 +131,31 @@ export function Welcome() {
         <nav className="welcome-nav">
           <button className="welcome-nav-item on" type="button">
             <FolderIcon />
-            Проекты
+            {t('welcome.projects')}
           </button>
         </nav>
         <div className="welcome-side-foot">
           <p>
-            Проект — это папка. Задачи лежат в ней в <code>.aitrack</code>, их читают и люди, и ИИ.
+            {t('welcome.noteBefore')} <code>.aitrack</code>{t('welcome.noteAfter')}
           </p>
           <div className="welcome-keys">
-            <span><kbd>Ctrl</kbd><kbd>O</kbd> открыть папку</span>
-            <span><kbd>Ctrl</kbd><kbd>F</kbd> поиск</span>
+            <span><kbd>Ctrl</kbd><kbd>O</kbd> {t('welcome.keyOpen')}</span>
+            <span><kbd>Ctrl</kbd><kbd>F</kbd> {t('welcome.keySearch')}</span>
+          </div>
+          <div className="welcome-lang" role="radiogroup" aria-label={t('welcome.language')}>
+            <GlobeIcon />
+            {LANGS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                role="radio"
+                aria-checked={lang === item}
+                className={lang === item ? 'on' : ''}
+                onClick={() => setLang(item)}
+              >
+                {LANG_NAMES[item]}
+              </button>
+            ))}
           </div>
         </div>
       </aside>
@@ -147,12 +166,12 @@ export function Welcome() {
             <div className="welcome-hero-logo">
               <Logo size={84} />
             </div>
-            <h1>Добро пожаловать в AiTrack</h1>
-            <p>Откройте папку проекта — в ней появится доска задач.<br />ИИ будет читать задачи и дописывать вопросы прямо в карточки.</p>
+            <h1>{t('welcome.heroTitle')}</h1>
+            <p>{t('welcome.heroText1')}<br />{t('welcome.heroText2')}</p>
             <div className="welcome-tiles">
               <button className="welcome-tile" type="button" onClick={() => void pick()} disabled={busy}>
                 <span className="welcome-tile-icon"><PlusIcon /></span>
-                <span>Открыть или создать папку</span>
+                <span>{t('welcome.heroTile')}</span>
               </button>
             </div>
             {error && <div className="form-error">{error}</div>}
@@ -166,19 +185,19 @@ export function Welcome() {
                   ref={searchRef}
                   value={query}
                   spellCheck={false}
-                  placeholder="Поиск проектов"
+                  placeholder={t('welcome.search')}
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </label>
               <button className="ws-btn primary" type="button" onClick={() => void pick()} disabled={busy} title="Ctrl+O">
                 <FolderIcon />
-                Открыть папку
+                {t('welcome.openFolder')}
               </button>
             </div>
             {error && <div className="form-error">{error}</div>}
             <div className="project-list">
               {loaded && visible.length === 0 ? (
-                <div className="empty-projects">Ничего не нашлось по «{query.trim()}»</div>
+                <div className="empty-projects">{t('welcome.nothingFound', { q: query.trim() })}</div>
               ) : (
                 visible.map((item, index) => (
                   <div
@@ -192,13 +211,13 @@ export function Welcome() {
                         <span className="project-name">{item.name}</span>
                         <span className="project-path">{prettyPath(item.path)}</span>
                       </span>
-                      <span className="project-when">{ago(item.openedAt)}</span>
+                      <span className="project-when">{ago(item.openedAt, t)}</span>
                     </button>
                     <div className="row-menu" onMouseDown={(event) => event.stopPropagation()}>
                       <button
                         className="kebab"
                         type="button"
-                        aria-label="Действия"
+                        aria-label={t('welcome.actions')}
                         aria-expanded={menuPath === item.path}
                         onClick={() => setMenuPath((current) => (current === item.path ? null : item.path))}
                       >
@@ -206,9 +225,9 @@ export function Welcome() {
                       </button>
                       {menuPath === item.path && (
                         <div className="row-pop">
-                          <button type="button" onClick={() => void open(item.path)}>Открыть</button>
+                          <button type="button" onClick={() => void open(item.path)}>{t('welcome.open')}</button>
                           <div className="row-pop-sep" />
-                          <button type="button" className="danger" onClick={() => void forget(item.path)}>Убрать из списка</button>
+                          <button type="button" className="danger" onClick={() => void forget(item.path)}>{t('welcome.forget')}</button>
                         </div>
                       )}
                     </div>
@@ -245,19 +264,19 @@ function prettyPath(path: string): string {
   return path.replace(/^([A-Za-z]):\\Users\\[^\\]+/, '~').replace(/^\/(?:home|Users)\/[^/]+/, '~')
 }
 
-function ago(iso: string): string {
+function ago(iso: string, t: ReturnType<typeof useT>): string {
   const time = new Date(iso).getTime()
   if (!Number.isFinite(time)) return ''
   const diff = Date.now() - time
   const min = Math.round(diff / 60000)
-  if (min < 1) return 'только что'
-  if (min < 60) return `${min} мин назад`
+  if (min < 1) return t('ago.now')
+  if (min < 60) return t('ago.min', { n: min })
   const hours = Math.round(min / 60)
-  if (hours < 24) return `${hours} ч назад`
+  if (hours < 24) return t('ago.hour', { n: hours })
   const days = Math.round(hours / 24)
-  if (days === 1) return 'вчера'
-  if (days < 7) return `${days} дн назад`
-  return new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' }).format(new Date(time)).replace(/\.$/, '')
+  if (days === 1) return t('ago.yesterday')
+  if (days < 7) return t('ago.day', { n: days })
+  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(time)).replace(/\.$/, '')
 }
 
 function SearchIcon() {
@@ -301,5 +320,14 @@ function DotsIcon() {
 }
 
 function messageOf(reason: unknown): string {
-  return reason instanceof Error ? reason.message : 'Не получилось открыть папку'
+  return errorText(reason, 'welcome.openFailed')
+}
+
+function GlobeIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M3.5 12h17M12 3.5c2.4 2.3 3.6 5.1 3.6 8.5s-1.2 6.2-3.6 8.5c-2.4-2.3-3.6-5.1-3.6-8.5S9.6 5.8 12 3.5Z" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  )
 }

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react'
-import { DEFAULT_STATUSES, KIND_LABELS, STATUS_KINDS, type ProjectState, type StatusConfig, type StatusKind } from '../../../shared/types'
+import { errorText } from '../../../shared/i18n'
+import { KIND_LABELS, STATUS_KINDS, kindDescription, type ProjectState, type StatusConfig, type StatusKind } from '../../../shared/types'
 import { CloseIcon } from './icons'
+import { useT } from './i18n'
 
 const STATUS_DRAG = 'application/x-aitrack-status'
 
@@ -16,6 +18,7 @@ export function StatusSettings({ state, onClose }: StatusSettingsProps) {
   const dragging = useRef<string | null>(null)
   const dropRef = useRef<{ beforeId: string | null } | null>(null)
   const entries = Object.entries(state.statuses)
+  const t = useT()
 
   function targetBefore(id: string, event: ReactDragEvent<HTMLElement>): string | null {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -47,7 +50,7 @@ export function StatusSettings({ state, onClose }: StatusSettingsProps) {
       await action()
       return true
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Не получилось')
+      setError(errorText(reason))
       return false
     }
   }
@@ -55,17 +58,16 @@ export function StatusSettings({ state, onClose }: StatusSettingsProps) {
   return (
     <>
       <div className="scrim" onMouseDown={onClose} />
-      <section className="status-dialog" role="dialog" aria-label="Статусы">
+      <section className="status-dialog" role="dialog" aria-label={t('status.dialog')}>
         <div className="panel-top">
-          <h2>Статусы</h2>
-          <button className="icon-btn" type="button" aria-label="Закрыть" onClick={onClose}>
+          <h2>{t('status.dialog')}</h2>
+          <button className="icon-btn" type="button" aria-label={t('common.close')} onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
         <div className="panel-body">
           <p className="status-hint">
-            Короткий тип говорит ИИ, что делать с задачей: Idea, Planing, InWork или Closed. Описание — пояснение именно этой колонки.
-            Порядок колонок можно менять перетаскиванием за ⠿ или за заголовок колонки на доске.
+            {t('status.hint1')} {t('status.hint2')}
           </p>
           {error && <div className="status-error">{error}</div>}
           {entries.map(([id, config], index) => (
@@ -139,6 +141,7 @@ function StatusRow({
 }) {
   const [title, setTitle] = useState(config.title)
   const [description, setDescription] = useState(config.description)
+  const t = useT()
 
   useEffect(() => setTitle(config.title), [config.title])
   useEffect(() => setDescription(config.description), [config.description])
@@ -161,7 +164,7 @@ function StatusRow({
         <span
           className="drag-handle"
           draggable
-          title="Перетащите, чтобы поменять порядок"
+          title={t('status.dragRow')}
           onDragStart={(event) => {
             event.dataTransfer.effectAllowed = 'move'
             event.dataTransfer.setData(STATUS_DRAG, id)
@@ -174,7 +177,7 @@ function StatusRow({
         </span>
         <span className="status-id">{id}</span>
         <input
-          aria-label={`Название ${id}`}
+          aria-label={t('status.titleOf', { id })}
           value={title}
           spellCheck={false}
           onChange={(event) => setTitle(event.target.value)}
@@ -185,7 +188,7 @@ function StatusRow({
           }}
         />
         <select
-          aria-label={`Тип ${id}`}
+          aria-label={t('status.kindOf', { id })}
           value={config.kind}
           onChange={(event) => void onPatch({ kind: event.target.value as StatusKind })}
         >
@@ -195,12 +198,12 @@ function StatusRow({
             </option>
           ))}
         </select>
-        <button className="btn danger" type="button" disabled={!canDelete} title={canDelete ? 'Удалить статус' : 'Сначала перенесите задачи'} onClick={() => void onDelete()}>
-          Удалить
+        <button className="btn danger" type="button" disabled={!canDelete} title={canDelete ? t('status.deleteHint') : t('status.moveTasksFirst')} onClick={() => void onDelete()}>
+          {t('common.delete')}
         </button>
       </div>
       <textarea
-        aria-label={`Описание ${id}`}
+        aria-label={t('status.descriptionOf', { id })}
         value={description}
         spellCheck={false}
         onChange={(event) => setDescription(event.target.value)}
@@ -217,6 +220,7 @@ function AddStatus({ onAdd }: { onAdd: (draft: { id: string; title: string; kind
   const [title, setTitle] = useState('')
   const [kind, setKind] = useState<StatusKind>('planing')
   const [description, setDescription] = useState('')
+  const t = useT()
 
   return (
     <form
@@ -233,9 +237,9 @@ function AddStatus({ onAdd }: { onAdd: (draft: { id: string; title: string; kind
       }}
     >
       <div className="status-add-row">
-        <input aria-label="Id статуса" placeholder="id статуса латиницей, например review" value={id} spellCheck={false} onChange={(event) => setId(event.target.value)} />
-        <input aria-label="Название нового статуса" placeholder="Название" value={title} spellCheck={false} onChange={(event) => setTitle(event.target.value)} />
-        <select aria-label="Тип нового статуса" value={kind} onChange={(event) => setKind(event.target.value as StatusKind)}>
+        <input aria-label={t('status.newId')} placeholder={t('status.newIdPlaceholder')} value={id} spellCheck={false} onChange={(event) => setId(event.target.value)} />
+        <input aria-label={t('status.newTitle')} placeholder={t('common.title')} value={title} spellCheck={false} onChange={(event) => setTitle(event.target.value)} />
+        <select aria-label={t('status.newKind')} value={kind} onChange={(event) => setKind(event.target.value as StatusKind)}>
           {STATUS_KINDS.map((item) => (
             <option key={item} value={item}>
               {KIND_LABELS[item]}
@@ -243,17 +247,17 @@ function AddStatus({ onAdd }: { onAdd: (draft: { id: string; title: string; kind
           ))}
         </select>
         <button className="btn" type="submit">
-          Добавить
+          {t('common.add')}
         </button>
       </div>
       <textarea
-        aria-label="Описание нового статуса"
-        placeholder={DEFAULT_STATUSES[kind].description}
+        aria-label={t('status.newDescription')}
+        placeholder={kindDescription(kind)}
         value={description}
         spellCheck={false}
         onChange={(event) => setDescription(event.target.value)}
       />
-      <p className="status-hint">Пустое описание возьмёт текст типа {KIND_LABELS[kind]}.</p>
+      <p className="status-hint">{t('status.emptyDescription', { kind: KIND_LABELS[kind] })}</p>
     </form>
   )
 }

@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Poll, StatusConfig, StatusId, Task } from '../../../shared/types'
 import { aiPrompt, fullDate } from './format'
+import { errorText } from '../../../shared/i18n'
 import { CloseIcon } from './icons'
+import { useT } from './i18n'
 
 interface TaskPanelProps {
   task: Task
@@ -25,6 +27,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
   const descriptionFocused = useRef(false)
   const titleRef = useRef<HTMLTextAreaElement>(null)
   const descRef = useRef<HTMLTextAreaElement>(null)
+  const t = useT()
 
   useEffect(() => {
     if (!titleFocused.current) setTitle(task.title)
@@ -56,7 +59,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
       setError(null)
       await action()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Не получилось сохранить')
+      setError(errorText(reason, 'task.saveFailed'))
     }
   }
 
@@ -65,7 +68,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
       await flush()
       onClose()
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Не получилось сохранить')
+      setError(errorText(reason, 'task.saveFailed'))
     }
   }
 
@@ -93,7 +96,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
 
   return (
     <div className="tm-scrim" onMouseDown={() => void close()}>
-      <div className="tm" role="dialog" aria-label={`Задача ${task.id}`} onMouseDown={(event) => event.stopPropagation()}>
+      <div className="tm" role="dialog" aria-label={t('task.dialog', { id: task.id })} onMouseDown={(event) => event.stopPropagation()}>
         <header className="tm-head">
           <span className="tm-id">{task.id}</span>
           {current && (
@@ -106,7 +109,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
           <button
             className={copied === 'ai' ? 'tm-btn primary done' : 'tm-btn primary'}
             type="button"
-            title="Скопировать промпт с путём к файлу задачи"
+            title={t('task.copyForAiHint')}
             onClick={() => void run(async () => {
               await flush()
               await onCopy(aiPrompt(projectPath, filePath, task.id, current ? `${current.title} (${task.status}, kind: ${current.kind})` : task.status, title.trim() || task.title))
@@ -114,9 +117,9 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
             })}
           >
             {copied === 'ai' ? <CheckIcon /> : <SparkIcon />}
-            {copied === 'ai' ? 'Скопировано' : 'Скопировать для ИИ'}
+            {copied === 'ai' ? t('task.copied') : t('task.copyForAi')}
           </button>
-          <button className="tm-icon" type="button" aria-label="Закрыть" title="Закрыть (Esc)" onClick={() => void close()}>
+          <button className="tm-icon" type="button" aria-label={t('common.close')} title={t('task.closeEsc')} onClick={() => void close()}>
             <CloseIcon />
           </button>
         </header>
@@ -129,8 +132,8 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
               value={title}
               rows={1}
               spellCheck={false}
-              aria-label="Название"
-              placeholder="Название задачи"
+              aria-label={t('common.title')}
+              placeholder={t('task.titlePlaceholder')}
               onFocus={() => {
                 titleFocused.current = true
               }}
@@ -148,13 +151,13 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
             />
 
             <section className="tm-section">
-              <div className="tm-label">Описание</div>
+              <div className="tm-label">{t('task.description')}</div>
               <textarea
                 ref={descRef}
                 className="tm-desc"
                 value={description}
                 spellCheck={false}
-                placeholder="Что уже известно, ссылки, ограничения…"
+                placeholder={t('task.descriptionPlaceholder')}
                 onFocus={() => {
                   descriptionFocused.current = true
                 }}
@@ -168,13 +171,13 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
 
             <section className="tm-section">
               <div className="tm-label">
-                Вопросы от ИИ
+                {t('task.questions')}
                 {polls.length > 0 && (
                   <span className={answered === polls.length ? 'tm-progress done' : 'tm-progress'}>
                     <span className="tm-progress-bar">
                       <span style={{ width: `${(answered / polls.length) * 100}%` }} />
                     </span>
-                    {answered} из {polls.length}
+                    {t('task.progress', { a: answered, n: polls.length })}
                   </span>
                 )}
               </div>
@@ -182,8 +185,8 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
                 <div className="tm-empty">
                   <SparkIcon />
                   <div>
-                    <strong>Вопросов пока нет</strong>
-                    <span>Когда ИИ не хватит решений, он допишет вопросы в эту задачу — они появятся здесь.</span>
+                    <strong>{t('task.noQuestionsTitle')}</strong>
+                    <span>{t('task.noQuestionsText')}</span>
                   </div>
                 </div>
               ) : (
@@ -199,7 +202,7 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
 
           <aside className="tm-side">
             <div className="tm-field">
-              <div className="tm-label">Статус</div>
+              <div className="tm-label">{t('task.status')}</div>
               <div className="tm-statuses">
                 {Object.entries(statuses).map(([status, config]) => (
                   <button
@@ -221,9 +224,9 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
             </div>
 
             <div className="tm-field">
-              <div className="tm-label">Сложность</div>
+              <div className="tm-label">{t('task.complexity')}</div>
               {lev == null ? (
-                <div className="tm-muted">Не оценена. ИИ проставит при планировании.</div>
+                <div className="tm-muted">{t('task.notRated')}</div>
               ) : (
                 <div className={`tm-lev ${levTone}`}>
                   <div className="tm-lev-top">
@@ -241,11 +244,11 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
             </div>
 
             <div className="tm-field">
-              <div className="tm-label">Файл</div>
+              <div className="tm-label">{t('task.file')}</div>
               <button
                 className="tm-path"
                 type="button"
-                title="Скопировать путь"
+                title={t('task.copyPath')}
                 onClick={() => void run(async () => {
                   await onCopy(filePath)
                   setCopied('path')
@@ -260,13 +263,13 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
               <div className="tm-field tm-dates">
                 {created && (
                   <div>
-                    <span>Создана</span>
+                    <span>{t('task.created')}</span>
                     {created}
                   </div>
                 )}
                 {updated && updated !== created && (
                   <div>
-                    <span>Изменена</span>
+                    <span>{t('task.updated')}</span>
                     {updated}
                   </div>
                 )}
@@ -276,16 +279,16 @@ export function TaskPanel({ task, projectPath, statuses, onClose, onUpdate, onMo
             <div className="tm-side-foot">
               {confirmDelete ? (
                 <div className="tm-confirm">
-                  <span>Удалить задачу без возврата?</span>
+                  <span>{t('task.deleteConfirm')}</span>
                   <div>
-                    <button className="tm-btn" type="button" onClick={() => setConfirmDelete(false)}>Отмена</button>
-                    <button className="tm-btn danger-solid" type="button" onClick={() => void run(onDelete)}>Удалить</button>
+                    <button className="tm-btn" type="button" onClick={() => setConfirmDelete(false)}>{t('common.cancel')}</button>
+                    <button className="tm-btn danger-solid" type="button" onClick={() => void run(onDelete)}>{t('common.delete')}</button>
                   </div>
                 </div>
               ) : (
                 <button className="tm-btn danger" type="button" onClick={() => setConfirmDelete(true)}>
                   <TrashIcon />
-                  Удалить задачу
+                  {t('task.delete')}
                 </button>
               )}
             </div>
@@ -315,6 +318,7 @@ function PollEditor({
 }) {
   const done = poll.answer != null && poll.answer !== ''
   const options = poll.options ?? []
+  const t = useT()
   return (
     <div className={done ? 'tm-poll done' : 'tm-poll'}>
       <div className="tm-poll-head">
@@ -334,7 +338,7 @@ function PollEditor({
               aria-checked={poll.answer === true}
               onClick={() => void onAnswer(poll.answer === true ? null : true)}
             >
-              Да
+              {t('task.yes')}
             </button>
             <button
               type="button"
@@ -343,7 +347,7 @@ function PollEditor({
               aria-checked={poll.answer === false}
               onClick={() => void onAnswer(poll.answer === false ? null : false)}
             >
-              Нет
+              {t('task.no')}
             </button>
           </div>
         ) : (
@@ -358,6 +362,7 @@ function StringAnswer({ value, options, onCommit }: { value: string; options: st
   const [text, setText] = useState(value)
   const focused = useRef(false)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const t = useT()
 
   useEffect(() => {
     if (!focused.current) setText(value)
@@ -395,7 +400,7 @@ function StringAnswer({ value, options, onCommit }: { value: string; options: st
         className={custom ? 'tm-answer on' : 'tm-answer'}
         rows={1}
         spellCheck={false}
-        placeholder={options.length > 0 ? 'Или свой ответ…' : 'Ваш ответ…'}
+        placeholder={options.length > 0 ? t('task.ownAnswer') : t('task.answer')}
         value={options.includes(text) ? '' : text}
         onFocus={() => {
           focused.current = true

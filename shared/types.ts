@@ -1,4 +1,6 @@
-export const STATUS_KINDS = ['idea', 'planing', 'inwork', 'closed'] as const
+import { t, type Lang } from './i18n'
+
+export const STATUS_KINDS = ['idea', 'planing', 'inwork', 'closed', 'hidden'] as const
 
 export type StatusKind = (typeof STATUS_KINDS)[number]
 
@@ -8,7 +10,13 @@ export const KIND_LABELS: Record<StatusKind, string> = {
   idea: 'Idea',
   planing: 'Planing',
   inwork: 'InWork',
-  closed: 'Closed'
+  closed: 'Closed',
+  hidden: 'Hidden'
+}
+
+/** Задачи колонок этих типов лежат в archive/, ИИ их не читает. */
+export function isShelved(kind: StatusKind): boolean {
+  return kind === 'closed' || kind === 'hidden'
 }
 
 export interface StatusConfig {
@@ -18,33 +26,19 @@ export interface StatusConfig {
   order: number
 }
 
+/** Колонки новой доски. id совпадает с kind. */
 export const DEFAULT_STATUS_ORDER = ['idea', 'planing', 'inwork', 'closed'] as const
 
-export const DEFAULT_STATUSES: Record<(typeof DEFAULT_STATUS_ORDER)[number], StatusConfig> = {
-  idea: {
-    title: 'Идея',
-    kind: 'idea',
-    description: 'Новая мысль. Не реализовывать и не расписывать план. Один вопрос можно задать, только если без него непонятно, о чём речь.',
-    order: 0
-  },
-  planing: {
-    title: 'Планирование',
-    kind: 'planing',
-    description: 'Не делать задачу. Спланировать и задать вопросы в polls, если без ответа человека нельзя решить.',
-    order: 1
-  },
-  inwork: {
-    title: 'В работе',
-    kind: 'inwork',
-    description: 'Делать задачу. Вопросы задавать только если без них работу нельзя продолжить.',
-    order: 2
-  },
-  closed: {
-    title: 'Закрыто',
-    kind: 'closed',
-    description: 'Готово. Не открывать и не менять, пока человек сам не попросит.',
-    order: 3
-  }
+export function kindTitle(kind: StatusKind, lang?: Lang): string {
+  return t(`kind.${kind}.title`, undefined, lang)
+}
+
+export function kindDescription(kind: StatusKind, lang?: Lang): string {
+  return t(`kind.${kind}.description`, undefined, lang)
+}
+
+export function presetStatus(kind: StatusKind, order: number, lang?: Lang): StatusConfig {
+  return { title: kindTitle(kind, lang), kind, description: kindDescription(kind, lang), order }
 }
 
 export interface Poll {

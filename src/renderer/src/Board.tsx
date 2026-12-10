@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'react'
 import type { MovePayload, ProjectState, RecentProject, StatusId, StatusKind, Task } from '../../../shared/types'
-import { questionLabel } from './format'
+import { errorText } from '../../../shared/i18n'
+import { questionsLabel } from './format'
+import { useT } from './i18n'
 import { Chevron, Logo, Pencil } from './icons'
 import { StatusSettings } from './StatusSettings'
 import { TaskPanel } from './TaskPanel'
@@ -25,6 +27,7 @@ export function Board({ state }: BoardProps) {
   const colDragging = useRef<StatusId | null>(null)
   const colDropRef = useRef<{ beforeId: StatusId | null } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const t = useT()
 
   const selected = selectedId ? findTask(state, selectedId) : null
   const statuses = Object.entries(state.statuses)
@@ -77,7 +80,7 @@ export function Board({ state }: BoardProps) {
       setActionError(null)
       await action()
     } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : 'Не получилось')
+      setActionError(errorText(reason))
     }
   }
 
@@ -130,7 +133,7 @@ export function Board({ state }: BoardProps) {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="brand" type="button" title="К выбору проекта" onClick={() => void run(() => window.aitrack.closeProject())}>
+        <button className="brand" type="button" title={t('board.toProjects')} onClick={() => void run(() => window.aitrack.closeProject())}>
           <Logo />
           <span>AiTrack</span>
         </button>
@@ -144,18 +147,18 @@ export function Board({ state }: BoardProps) {
             <div className="menu">
               <div className="menu-path">{state.path}</div>
               <button className="item" type="button" onClick={() => { setMenu(false); setSettings(true) }}>
-                Статусы
+                {t('board.statuses')}
               </button>
               <button className="item" type="button" onClick={() => { setMenu(false); void run(() => window.aitrack.reveal()) }}>
-                Открыть .aitrack
+                {t('board.reveal')}
               </button>
               <button className="item" type="button" onClick={() => { setMenu(false); void run(() => window.aitrack.pickFolder()) }}>
-                Открыть другую папку
+                {t('board.openOther')}
               </button>
               <button className="item" type="button" onClick={() => { setMenu(false); void run(() => window.aitrack.closeProject()) }}>
-                Закрыть проект
+                {t('board.closeProject')}
               </button>
-              {recent.length > 0 && <div className="menu-label">Недавние</div>}
+              {recent.length > 0 && <div className="menu-label">{t('board.recent')}</div>}
               {recent.map((item) => (
                 <button
                   key={item.path}
@@ -175,7 +178,7 @@ export function Board({ state }: BoardProps) {
       {errors.length > 0 && (
         <div className="file-errors">
           {errors.map((error) => (
-            <div key={error}>{error}. Файл не перезаписан.</div>
+            <div key={error}>{t('board.fileKept', { error })}</div>
           ))}
         </div>
       )}
@@ -319,6 +322,7 @@ function Column({
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(title)
   const skip = useRef(false)
+  const t = useT()
 
   useEffect(() => {
     if (!editing) setDraft(title)
@@ -356,7 +360,7 @@ function Column({
       <div
         className="col-head"
         draggable={!editing}
-        title="Перетащите, чтобы поменять порядок колонок"
+        title={t('board.dragColumn')}
         onDragStart={(event) => {
           event.dataTransfer.effectAllowed = 'move'
           event.dataTransfer.setData(COLUMN_DRAG, status)
@@ -397,7 +401,7 @@ function Column({
           className="icon-btn"
           type="button"
           draggable={false}
-          aria-label="Переименовать колонку"
+          aria-label={t('board.renameColumn')}
           onClick={() => { setDraft(title); setEditing(true) }}
         >
           <Pencil />
@@ -448,6 +452,7 @@ function Card({
   const skip = useRef(false)
   const dragged = useRef(false)
   const areaRef = useRef<HTMLTextAreaElement>(null)
+  const t = useT()
   const polls = Object.values(task.polls)
   const total = polls.length
   const answered = polls.filter((poll) => poll.answer != null).length
@@ -511,7 +516,7 @@ function Card({
           className="card-title-edit"
           rows={1}
           spellCheck={false}
-          aria-label="Название"
+          aria-label={t('common.title')}
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value)
@@ -548,14 +553,14 @@ function Card({
           <span className="card-id">{task.id}</span>
           {lev != null && <span className={`card-lev ${levClass}`}>{lev}lev</span>}
           {total > 0 && (
-            <em className={answered === total ? 'pending done' : 'pending'}>{`${answered}/${questionLabel(total)}`}</em>
+            <em className={answered === total ? 'pending done' : 'pending'}>{questionsLabel(answered, total)}</em>
           )}
         </span>
         <button
           className="icon-btn"
           type="button"
           draggable={false}
-          aria-label="Открыть задачу"
+          aria-label={t('board.openTask')}
           onMouseDown={(event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -581,6 +586,7 @@ function AddTask({ onCreate }: { onCreate: (title: string) => void }) {
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const lock = useRef(false)
+  const t = useT()
 
   function finish(create: boolean): void {
     if (lock.current) return
@@ -594,7 +600,7 @@ function AddTask({ onCreate }: { onCreate: (title: string) => void }) {
   if (!open) {
     return (
       <button className="add" type="button" onClick={() => { lock.current = false; setOpen(true) }}>
-        + Добавить задачу
+        {t('board.addTask')}
       </button>
     )
   }
@@ -611,8 +617,8 @@ function AddTask({ onCreate }: { onCreate: (title: string) => void }) {
         autoFocus
         value={title}
         spellCheck={false}
-        placeholder="Название"
-        aria-label="Название задачи"
+        placeholder={t('common.title')}
+        aria-label={t('board.taskTitle')}
         onChange={(event) => setTitle(event.target.value)}
         onBlur={() => finish(true)}
         onKeyDown={(event) => {

@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import { setLang } from '../shared/i18n'
 import { ProjectStore } from '../src/main/project'
 import type { StateEvent } from '../shared/types'
 
@@ -15,13 +16,13 @@ try {
   assert(last.state?.columns.idea.length === 0, 'новая доска пустая')
   assert(last.state?.statuses.planing.kind === 'planing', 'тип planing')
   assert(last.state?.statuses.idea.order === 0 && last.state?.statuses.closed.order === 3, 'у статусов есть order')
-  assert(last.state?.statuses.planing.description.includes('Не делать'), 'описание planing')
+  assert(last.state?.statuses.planing.description.includes('Do not do the task'), 'описание planing')
   const agents = await readFile(join(dir, '.aitrack', 'AGENTS.md'), 'utf8')
   assert(agents.includes('INDEX.md') && agents.includes('archive/'), 'AGENTS.md про плоскую раскладку')
   await writeFile(join(dir, '.aitrack', 'AGENTS.md'), 'CUSTOM', 'utf8')
   await store.open(dir)
   const rewritten = await readFile(join(dir, '.aitrack', 'AGENTS.md'), 'utf8')
-  assert(rewritten.includes('## Колонки и их kind') && !rewritten.includes('CUSTOM'), 'AGENTS.md перезаписывается при открытии')
+  assert(rewritten.includes('## Columns and their kind') && !rewritten.includes('CUSTOM'), 'AGENTS.md перезаписывается при открытии')
 
   await store.createTask('idea', 'Тёмная тема')
   const created = last.state?.columns.idea[0]
@@ -78,7 +79,7 @@ try {
   const board = JSON.parse(await readFile(join(dir, '.aitrack', 'board.json'), 'utf8'))
   assert(board.columns.planing.join(',') === 'DEV-2,DEV-1', 'порядок в board.json')
   const index = await readFile(join(dir, '.aitrack', 'INDEX.md'), 'utf8')
-  assert(index.includes('- DEV-1 [7lev, ответы 2/2]'), 'INDEX.md с метками')
+  assert(index.includes('- DEV-1 [7lev, answered 2/2]'), 'INDEX.md с метками')
   const aiTask = JSON.parse(await readFile(taskFile, 'utf8'))
   aiTask.status = 'closed'
   await writeFile(taskFile, JSON.stringify(aiTask, null, 2), 'utf8')
@@ -109,77 +110,31 @@ try {
   await store.deleteStatus('review')
   assert(!last.state?.statuses.review, 'пустой статус удалён')
 
+  await store.addStatus({ id: 'testing', title: 'Testing', kind: 'hidden', description: '' })
+  assert(last.state?.statuses.testing?.description.startsWith('Hidden from AI'), 'hidden: описание по умолчанию')
+  await store.moveTask({ id: 'DEV-1', from: 'planing', to: 'testing', beforeId: null })
+  assert(last.state?.columns.testing[0]?.file === '.aitrack/archive/DEV-1.json', 'hidden: файл в archive')
+  const hiddenIndex = await readFile(join(dir, '.aitrack', 'INDEX.md'), 'utf8')
+  assert(hiddenIndex.includes('kind: hidden (1)') && !hiddenIndex.includes('- DEV-1 '), 'hidden: в INDEX только счётчик')
+  await store.updateStatus('testing', { kind: 'inwork' })
+  assert(last.state?.columns.testing[0]?.file === '.aitrack/tasks/DEV-1.json', 'смена kind возвращает файл в tasks')
+
+  setLang('ru')
+  await store.refreshDocs()
+  const agentsRu = await readFile(join(dir, '.aitrack', 'AGENTS.md'), 'utf8')
+  const indexRu = await readFile(join(dir, '.aitrack', 'INDEX.md'), 'utf8')
+  assert(agentsRu.includes('## Колонки и их kind') && agentsRu.includes('hidden — скрыто'), 'AGENTS.md на русском')
+  assert(indexRu.includes('индекс задач'), 'INDEX.md на русском')
+  let ruError = ''
+  try {
+    await store.createTask('nope', 'x')
+  } catch (error) {
+    ruError = (error as Error).message
+  }
+  assert(ruError === 'Неизвестный статус', 'ошибки на русском')
+  setLang('en')
+
   await store.close()
-
-  const legacy = await mkdtemp(join(tmpdir(), 'aitrack-old-'))
-  const old = join(legacy, '.aitrack')
-  await mkdir(old, { recursive: true })
-  await writeFile(join(old, 'settings.json'), JSON.stringify({ name: 'Old' }), 'utf8')
-  await writeFile(join(old, 'AGENTS.md'), 'Задачи в idea.json — идеи\n', 'utf8')
-  await writeFile(
-    join(old, 'idea.json'),
-    JSON.stringify({
-      tasks: [{ id: 'uuid-1', title: 'Старая', description: 'текст', status: 'idea', createdAt: '2026-12-10T00:00:00.000Z', polls: {}, note: 'keep' }]
-    }),
-    'utf8'
-  )
-  await writeFile(join(old, 'planing.json'), '{"tasks":[]}', 'utf8')
-  const legacyStore = new ProjectStore(() => undefined)
-  await legacyStore.open(legacy)
-  const legacySettings = JSON.parse(await readFile(join(old, 'settings.json'), 'utf8'))
-  assert(legacySettings.statuses.idea.order === 0 && legacySettings.statuses.closed.order === 3, 'старым статусам дописан order')
-  const migrated = JSON.parse(await readFile(join(old, 'tasks', 'DEV-1.json'), 'utf8'))
-  assert(migrated.title === 'Старая', 'старая задача перенесена')
-  assert(migrated.legacyId === 'uuid-1', 'старый id сохранён')
-  assert(migrated.note === 'keep', 'чужое поле перенесено')
-  assert(migrated.status === 'idea', 'статус колонки')
-  let ideaGone = false
-  try {
-    await readFile(join(old, 'idea.json'), 'utf8')
-  } catch {
-    ideaGone = true
-  }
-  assert(ideaGone, 'idea.json удалён')
-  const agentsNew = await readFile(join(old, 'AGENTS.md'), 'utf8')
-  assert(agentsNew.includes('## Колонки и их kind'), 'инструкция про типы')
-  assert(agentsNew.includes('planing — не делать задачу'), 'инструкция про planing')
-
-  // формат v1: tasks/<статус>/DEV-N.json с полем order
-  const v1 = await mkdtemp(join(tmpdir(), 'aitrack-v1-'))
-  const v1Track = join(v1, '.aitrack')
-  for (const folder of ['idea', 'planing', 'closed', 'review']) await mkdir(join(v1Track, 'tasks', folder), { recursive: true })
-  await writeFile(join(v1Track, 'settings.json'), JSON.stringify({ name: 'V1', prefix: 'DEV', nextNumber: 6 }), 'utf8')
-  const put = (folder: string, id: string, order: number, extra: Record<string, unknown> = {}) =>
-    writeFile(join(v1Track, 'tasks', folder, `${id}.json`), JSON.stringify({ id, title: id, description: '', status: folder, order, createdAt: '2026-12-01T00:00:00.000Z', polls: {}, ...extra }), 'utf8')
-  await put('idea', 'DEV-1', 1)
-  await put('idea', 'DEV-4', 0, { custom: 'keep' })
-  await put('planing', 'DEV-2', 0)
-  await put('closed', 'DEV-3', 0)
-  await put('review', 'DEV-5', 0)
-  await writeFile(join(v1Track, 'tasks', 'idea', 'bad.json'), '{', 'utf8')
-  const v1Store = new ProjectStore((event) => {
-    last = event
-  })
-  await v1Store.open(v1)
-  assert(last.state?.columns.idea.map((t) => t.id).join(',') === 'DEV-4,DEV-1', 'v1: порядок из order сохранён')
-  assert(last.state?.columns.closed[0]?.file === '.aitrack/archive/DEV-3.json', 'v1: закрытые в archive')
-  assert(last.state?.statuses.review?.title === 'review', 'v1: неизвестная папка стала статусом')
-  assert(last.state?.columns.review[0]?.id === 'DEV-5', 'v1: задача из неизвестной папки')
-  const v1Task = JSON.parse(await readFile(join(v1Track, 'tasks', 'DEV-4.json'), 'utf8'))
-  assert(v1Task.custom === 'keep' && v1Task.order === undefined, 'v1: чужие поля целы, order убран')
-  assert((await readFile(join(v1Track, 'tasks', 'idea', 'bad.json'), 'utf8')) === '{', 'v1: битый файл не тронут')
-  assert(Object.keys(last.state?.fileErrors ?? {}).some((key) => key.includes('bad.json')), 'v1: битый файл виден')
-  let planingDirGone = false
-  try {
-    await readFile(join(v1Track, 'tasks', 'planing', 'DEV-2.json'), 'utf8')
-  } catch {
-    planingDirGone = true
-  }
-  assert(planingDirGone, 'v1: старый файл удалён')
-  await v1Store.close()
-  await rm(v1, { recursive: true, force: true })
-  await legacyStore.close()
-  await rm(legacy, { recursive: true, force: true })
 
   console.log('selfcheck ok')
 } finally {

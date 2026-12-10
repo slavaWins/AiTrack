@@ -16,5 +16,7 @@ export const IPC = {
   addStatus: 'aitrack:add-status',
   deleteStatus: 'aitrack:delete-status',
   reveal: 'aitrack:reveal',
-  copy: 'aitrack:copy'
+  copy: 'aitrack:copy',
+  getLang: 'aitrack:get-lang',
+  setLang: 'aitrack:set-lang'
 } as const

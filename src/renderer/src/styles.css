@@ -161,6 +161,30 @@ button { cursor: pointer; }
 .welcome-keys span { display: flex; align-items: center; gap: 3px; }
 .welcome-keys span kbd:last-of-type { margin-right: 6px; }
 
+.welcome-lang {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 7px;
+  background: #1e1f22;
+  border: 1px solid var(--ws-line);
+  color: var(--ws-muted);
+}
+.welcome-lang > svg { margin: 0 4px 0 5px; flex: 0 0 auto; }
+.welcome-lang button {
+  flex: 1;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ws-muted);
+  font-size: 12px;
+  padding: 0 6px;
+}
+.welcome-lang button:hover { color: var(--ws-text); }
+.welcome-lang button.on { background: var(--ws-sel); color: #fff; }
+
 .welcome kbd {
   font-family: Inter, "Segoe UI", sans-serif;
   font-size: 10.5px;
@@ -603,6 +627,10 @@ button { cursor: pointer; }
   background: #0e3322;
   border-color: rgba(62, 207, 120, 0.18);
 }
+.column[data-kind="hidden"] {
+  background: #17171b;
+  border-color: rgba(255, 255, 255, 0.07);
+}
 
 .col-head {
   display: flex;
@@ -626,6 +654,7 @@ button { cursor: pointer; }
 .cdot[data-kind="planing"] { background: #e0a84a; }
 .cdot[data-kind="inwork"] { background: #8b7cff; }
 .cdot[data-kind="closed"] { background: #3ecf78; }
+.cdot[data-kind="hidden"] { background: #75757f; }
 
 .col-title {
   flex: 1;
@@ -690,6 +719,8 @@ button { cursor: pointer; }
 .column[data-kind="inwork"] .card:hover { background: #453484; }
 .column[data-kind="closed"] .card { background: #1c6b42; }
 .column[data-kind="closed"] .card:hover { background: #21784a; }
+.column[data-kind="hidden"] .card { background: #26262d; color: #b9b9c2; }
+.column[data-kind="hidden"] .card:hover { background: #2e2e36; }
 
 .card-title {
   font-size: 14px;
@@ -1015,6 +1046,7 @@ button:focus-visible {
 .tm [data-kind="planing"] > i { background: #e0a84a; }
 .tm [data-kind="inwork"] > i { background: #8b7cff; }
 .tm [data-kind="closed"] > i { background: #3ecf78; }
+.tm [data-kind="hidden"] > i { background: #75757f; }
 
 .tm-spacer { flex: 1; }
 
@@ -1301,6 +1333,7 @@ button:focus-visible {
 .tm-status.on[data-kind="planing"] { background: rgba(224, 168, 74, 0.16); }
 .tm-status.on[data-kind="inwork"] { background: rgba(139, 124, 255, 0.18); }
 .tm-status.on[data-kind="closed"] { background: rgba(62, 207, 120, 0.15); }
+.tm-status.on[data-kind="hidden"] { background: rgba(255, 255, 255, 0.08); }
 .tm-status svg { color: #d6d6dd; }
 
 .tm-muted { color: var(--tm-muted); font-size: 12.5px; line-height: 1.5; }

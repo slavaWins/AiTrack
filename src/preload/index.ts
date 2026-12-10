@@ -21,6 +21,8 @@ const api: AiTrackApi = {
   deleteStatus: (status: StatusId) => ipcRenderer.invoke(IPC.deleteStatus, status),
   reveal: () => ipcRenderer.invoke(IPC.reveal),
   copyText: (text: string) => ipcRenderer.invoke(IPC.copy, text),
+  getLang: () => ipcRenderer.invoke(IPC.getLang),
+  setLang: (lang) => ipcRenderer.invoke(IPC.setLang, lang),
   onState: (cb) => {
     const listener = (_event: unknown, state: StateEvent) => cb(state)
     ipcRenderer.on(IPC.state, listener)
