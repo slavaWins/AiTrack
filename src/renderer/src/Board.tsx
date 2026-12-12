@@ -2,11 +2,12 @@ import { useEffect, useRef, useState, type DragEvent as ReactDragEvent } from 'r
 import { TITLE_MAX } from '../../../shared/types'
 import type { MovePayload, ProjectState, RecentProject, StatusId, StatusKind, Task } from '../../../shared/types'
 import { errorText } from '../../../shared/i18n'
-import { questionsLabel } from './format'
+import { questionsLabel, statusAiPrompt } from './format'
 import { useT } from './i18n'
-import { Chevron, Logo, Pencil } from './icons'
+import { AiIcon, CheckMark, Chevron, Logo, Pencil } from './icons'
 import { StatusSettings } from './StatusSettings'
 import { TaskPanel } from './TaskPanel'
+import { ThemeToggle } from './theme'
 import { TitleCounter } from './TitleCounter'
 
 const COLUMN_DRAG = 'application/x-aitrack-status'
@@ -175,6 +176,7 @@ export function Board({ state }: BoardProps) {
             </div>
           )}
         </div>
+        <ThemeToggle className="topbar-theme" />
       </header>
       {actionError && !selected && <div className="file-errors">{actionError}</div>}
       {errors.length > 0 && (
@@ -228,6 +230,7 @@ export function Board({ state }: BoardProps) {
                 if (!active || !state.statuses[active]) return
                 onColumnDrop(status, active, event)
               }}
+              onCopyAi={() => window.aitrack.copyText(statusAiPrompt(state.path, status, config.title, config.kind, (state.columns[status] ?? []).map((task) => task.file)))}
               onOpen={setSelectedId}
               onRename={(title) => run(() => window.aitrack.updateStatus(status, { title }))}
               onSaveTitle={(id, title) => run(() => window.aitrack.updateTask(status, id, { title }))}
@@ -290,6 +293,7 @@ interface ColumnProps {
   onColumnDragStart: () => void
   onColumnDragOver: (event: ReactDragEvent<HTMLElement>) => void
   onColumnDrop: (event: ReactDragEvent<HTMLElement>) => void
+  onCopyAi: () => Promise<void>
   onOpen: (id: string) => void
   onRename: (title: string) => void
   onSaveTitle: (id: string, title: string) => void
@@ -313,6 +317,7 @@ function Column({
   onColumnDragStart,
   onColumnDragOver,
   onColumnDrop,
+  onCopyAi,
   onOpen,
   onRename,
   onSaveTitle,
@@ -323,6 +328,7 @@ function Column({
 }: ColumnProps) {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(title)
+  const [copied, setCopied] = useState(false)
   const skip = useRef(false)
   const t = useT()
 
@@ -399,6 +405,20 @@ function Column({
         ) : (
           <span className="col-title">{title}</span>
         )}
+        <button
+          className="icon-btn"
+          type="button"
+          draggable={false}
+          title={t('board.copyStatusForAi')}
+          aria-label={t('board.copyStatusForAi')}
+          onClick={async () => {
+            await onCopyAi()
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1400)
+          }}
+        >
+          {copied ? <CheckMark /> : <AiIcon />}
+        </button>
         <button
           className="icon-btn"
           type="button"

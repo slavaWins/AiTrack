@@ -65,3 +65,37 @@ export function aiPrompt(projectPath: string, file: string, id: string, statusTi
     'Do not change an answer that is already not null.'
   ].join('\n')
 }
+
+export function statusAiPrompt(projectPath: string, statusId: string, statusTitle: string, kind: string, files: string[]): string {
+  const sep = projectPath.includes('\\') ? '\\' : '/'
+  const join = (rel: string) => `${projectPath}${sep}${rel.split('/').join(sep)}`
+  const names = files.map((file) => file.split('/').pop() ?? file)
+  const ru = getLang() === 'ru'
+  const list = names.length ? names.map((name) => `- ${name}`) : [ru ? '(задач нет)' : '(no tasks)']
+  if (ru) {
+    return [
+      'Проработай задачи статуса AiTrack.',
+      `Правила доски: ${join('.aitrack/AGENTS.md')}`,
+      `Папка задач: ${join('.aitrack/tasks')}`,
+      `Статус: ${statusTitle} (${statusId}, kind: ${kind})`,
+      `Задач: ${names.length}`,
+      '',
+      'Файлы задач:',
+      ...list,
+      '',
+      'Сначала прочитай AGENTS.md — там описано, что можно делать в этом статусе.'
+    ].join('\n')
+  }
+  return [
+    'Work on the tasks in this AiTrack status.',
+    `Board rules: ${join('.aitrack/AGENTS.md')}`,
+    `Tasks folder: ${join('.aitrack/tasks')}`,
+    `Status: ${statusTitle} (${statusId}, kind: ${kind})`,
+    `Tasks: ${names.length}`,
+    '',
+    'Task files:',
+    ...list,
+    '',
+    'Read AGENTS.md first — it says what you may do in this status.'
+  ].join('\n')
+}

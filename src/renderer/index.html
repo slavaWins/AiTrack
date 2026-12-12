@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AiTrack</title>
+    <script>
+      try {
+        if (localStorage.getItem('aitrack.theme') === 'light') document.documentElement.dataset.theme = 'light'
+      } catch (e) {}
+    </script>
     <style>
       html,
       body,
@@ -11,6 +16,11 @@
         margin: 0;
         height: 100%;
         background: #050505;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body,
+      html[data-theme='light'] #root {
+        background: #fdfdfd;
       }
     </style>
   </head>

@@ -3,6 +3,7 @@ import type { RecentProject } from '../../../shared/types'
 import { LANGS, LANG_NAMES, errorText, locale } from '../../../shared/i18n'
 import { Logo } from './icons'
 import { useLang, useT } from './i18n'
+import { ThemeToggle } from './theme'
 
 const BADGE_COLORS = [
   ['#e5534b', '#b8302a'],
@@ -141,7 +142,10 @@ export function Welcome() {
             <span><kbd>Ctrl</kbd><kbd>O</kbd> {t('welcome.keyOpen')}</span>
             <span><kbd>Ctrl</kbd><kbd>F</kbd> {t('welcome.keySearch')}</span>
           </div>
-          <LangMenu />
+          <div className="welcome-foot-row">
+            <LangMenu />
+            <ThemeToggle className="welcome-theme" />
+          </div>
         </div>
       </aside>
 
